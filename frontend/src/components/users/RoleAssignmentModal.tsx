@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ShieldCheck, AlertTriangle, Check, RefreshCw } from 'lucide-react';
 import {
   Dialog,
@@ -34,27 +34,35 @@ export const RoleAssignmentModal: React.FC<RoleAssignmentModalProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [isFetching, setIsFetching] = useState(false);
 
+  const { error: toastError } = toast;
+
+  const fetchRoles = useCallback(async () => {
+    try {
+      setIsFetching(true);
+      const res = await rbacApi.getRoles();
+      setAvailableRoles(res.data?.data ?? []);
+    } catch (err: unknown) {
+      console.error(err);
+      toastError('Xatolik', 'Rollarni yuklashda xatolik yuz berdi');
+    } finally {
+      setIsFetching(false);
+    }
+  }, [toastError]);
+
   useEffect(() => {
     if (isOpen) {
       fetchRoles();
       if (user) {
-        setSelectedRoles(new Set(user.roles || [user.primaryRole]));
+        const initialRoles =
+          user.roles && user.roles.length > 0
+            ? user.roles
+            : user.primaryRole
+            ? [user.primaryRole]
+            : [];
+        setSelectedRoles(new Set(initialRoles));
       }
     }
-  }, [isOpen, user]);
-
-  const fetchRoles = async () => {
-    try {
-      setIsFetching(true);
-      const res = await rbacApi.getRoles();
-      setAvailableRoles(res.data.data);
-    } catch (err: any) {
-      console.error(err);
-      toast.error('Xatolik', 'Rollarni yuklashda xatolik yuz berdi');
-    } finally {
-      setIsFetching(false);
-    }
-  };
+  }, [isOpen, user, fetchRoles]);
 
   const toggleRole = (roleName: string) => {
     setSelectedRoles((prev) => {
@@ -69,7 +77,7 @@ export const RoleAssignmentModal: React.FC<RoleAssignmentModalProps> = ({
   };
 
   const handleSave = async () => {
-    if (!user) return;
+    if (!user || isLoading) return;
     if (selectedRoles.size === 0) {
       toast.warning('Diqqat', 'Foydalanuvchida kamida bitta rol bo‘lishi shart');
       return;
@@ -96,7 +104,7 @@ export const RoleAssignmentModal: React.FC<RoleAssignmentModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-lg p-6 sm:p-7 rounded-3xl border-0 shadow-2xl bg-card text-card-foreground">
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto p-6 sm:p-7 rounded-3xl border-0 shadow-2xl bg-card text-card-foreground">
         <DialogHeader className="space-y-2">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -131,19 +139,39 @@ export const RoleAssignmentModal: React.FC<RoleAssignmentModalProps> = ({
             </div>
           ) : (
             <div className="space-y-2">
-              <label className="text-xs font-bold text-foreground block">
+              <p id="role-assignment-list-label" className="text-xs font-bold text-foreground block">
                 Mavjud rollar (bir vaqtning o‘zida bir nechtasini tanlash mumkin):
-              </label>
+              </p>
 
-              <div className="grid grid-cols-1 gap-2 max-h-72 overflow-y-auto pr-1">
+              {availableRoles.length === 0 && (
+                <p className="py-6 text-center text-xs text-muted-foreground">
+                  Rollar katalogi bo‘sh yoki yuklanmadi
+                </p>
+              )}
+
+              <div
+                role="group"
+                aria-labelledby="role-assignment-list-label"
+                className="grid grid-cols-1 gap-2 max-h-72 overflow-y-auto pr-1"
+              >
                 {availableRoles.map((role) => {
                   const isSelected = selectedRoles.has(role.name);
                   return (
                     <div
                       key={role.id}
+                      role="checkbox"
+                      aria-checked={isSelected}
+                      aria-label={role.name}
+                      tabIndex={0}
                       onClick={() => toggleRole(role.name)}
+                      onKeyDown={(e) => {
+                        if (e.key === ' ' || e.key === 'Enter') {
+                          e.preventDefault();
+                          toggleRole(role.name);
+                        }
+                      }}
                       className={cn(
-                        'flex items-start justify-between p-3.5 rounded-2xl cursor-pointer transition-all duration-200 select-none border-0',
+                        'flex items-start justify-between p-3.5 rounded-2xl cursor-pointer transition-all duration-200 select-none border-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         isSelected
                           ? 'bg-primary/10 text-primary shadow-xs'
                           : 'bg-muted/30 dark:bg-muted/15 hover:bg-muted/60 text-foreground'

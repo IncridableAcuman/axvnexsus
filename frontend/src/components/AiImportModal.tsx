@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useId } from 'react';
 import {
   X,
   UploadCloud,
@@ -49,8 +49,33 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
   const [saveSuccessMessage, setSaveSuccessMessage] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const baseId = useId();
+  const titleId = `${baseId}-title`;
+  const mentorInputId = `${baseId}-mentor`;
+  const apiKeyInputId = `${baseId}-apikey`;
+
+  // Never fire the delayed close after unmount
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current) clearTimeout(closeTimerRef.current);
+    };
+  }, []);
 
   if (!isOpen) return null;
+
+  const getErrorMessage = (err: unknown): string => {
+    const serverMessage = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+    if (serverMessage) return serverMessage;
+    return err instanceof Error ? err.message : 'Noma\'lum xatolik';
+  };
+
+  const resetState = () => {
+    setFile(null);
+    setParsedResult(null);
+    setSaveSuccessMessage(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -87,10 +112,14 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
 
     try {
       const res = await aiApi.parseTimetable(file, targetMentor, provider, apiKey);
-      setParsedResult(res.data);
+      // Normalise optional arrays so the preview never crashes on a partial response
+      setParsedResult({
+        ...res.data,
+        schedules: res.data?.schedules ?? [],
+        students: res.data?.students ?? [],
+      });
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : 'Noma\'lum xatolik';
-      alert('AI tahlilida xatolik yuz berdi: ' + errorMessage);
+      alert('AI tahlilida xatolik yuz berdi: ' + getErrorMessage(err));
     } finally {
       setAnalyzing(false);
     }
@@ -102,6 +131,7 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
       return;
     }
 
+    if (saving || saveSuccessMessage) return;
     setSaving(true);
     try {
       const res = await aiApi.confirmImport({
@@ -112,14 +142,16 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
         students: parsedResult.students,
       });
 
-      setSaveSuccessMessage(res.data.message);
+      setSaveSuccessMessage(res.data?.message || 'Muvaffaqiyatli saqlandi');
       onSuccess();
-      setTimeout(() => {
+      closeTimerRef.current = setTimeout(() => {
+        closeTimerRef.current = null;
+        // Reset so a re-opened modal starts fresh instead of showing the old result
+        resetState();
         onClose();
       }, 2000);
     } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : 'Noma\'lum xatolik';
-      alert('Saqlashda xatolik yuz berdi: ' + errorMessage);
+      alert('Saqlashda xatolik yuz berdi: ' + getErrorMessage(err));
     } finally {
       setSaving(false);
     }
@@ -153,6 +185,9 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
       }}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
         className="bg-card text-card-foreground rounded-3xl max-w-4xl w-full p-4 sm:p-7 shadow-2xl border border-border/30 my-4 max-h-[92vh] flex flex-col animate-scale-in"
         onClick={(e) => e.stopPropagation()}
       >
@@ -164,7 +199,7 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h2 className="text-base sm:text-xl font-extrabold text-foreground tracking-tight">
+                <h2 id={titleId} className="text-base sm:text-xl font-extrabold text-foreground tracking-tight">
                   AI Dars Taqsimoti & O‘quvchilar Importi
                 </h2>
                 <Badge variant="secondary" className="hidden sm:inline-flex text-[10px] rounded-full">
@@ -207,7 +242,7 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
         <div className="flex-1 overflow-y-auto space-y-5 pt-4 pr-1">
           {/* Step 1: Target Mentor Input */}
           <div className="bg-muted/30 p-4 rounded-2xl border-0 space-y-2.5">
-            <label className="text-xs font-bold text-foreground flex items-center justify-between">
+            <label htmlFor={mentorInputId} className="text-xs font-bold text-foreground flex items-center justify-between">
               <span className="flex items-center gap-1.5">
                 <User className="w-4 h-4 text-primary" />
                 Kerakli Mentor F.I.Sh ni ko‘rsating:
@@ -217,6 +252,7 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
               </span>
             </label>
             <Input
+              id={mentorInputId}
               type="text"
               value={targetMentor}
               onChange={(e) => setTargetMentor(e.target.value)}
@@ -253,6 +289,7 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
               <button
                 type="button"
                 onClick={() => setProvider('smart_local')}
+                aria-pressed={provider === 'smart_local'}
                 className={cn(
                   'p-3.5 rounded-2xl border-0 text-left transition flex flex-col justify-between cursor-pointer',
                   provider === 'smart_local'
@@ -279,6 +316,7 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
               <button
                 type="button"
                 onClick={() => setProvider('groq')}
+                aria-pressed={provider === 'groq'}
                 className={cn(
                   'p-3.5 rounded-2xl border-0 text-left transition flex flex-col justify-between cursor-pointer',
                   provider === 'groq'
@@ -305,6 +343,7 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
               <button
                 type="button"
                 onClick={() => setProvider('gemini')}
+                aria-pressed={provider === 'gemini'}
                 className={cn(
                   'p-3.5 rounded-2xl border-0 text-left transition flex flex-col justify-between cursor-pointer',
                   provider === 'gemini'
@@ -333,11 +372,13 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
           {/* Groq / Gemini API Key input if chosen */}
           {provider === 'groq' && (
             <div className="bg-primary/5 p-3.5 rounded-2xl border-0 text-xs space-y-1.5">
-              <label className="block font-semibold text-foreground">
+              <label htmlFor={apiKeyInputId} className="block font-semibold text-foreground">
                 Groq API Key (Ixtiyoriy, tizimdagi standart kalit o‘rniga):
               </label>
               <Input
+                id={apiKeyInputId}
                 type="password"
+                autoComplete="off"
                 value={groqApiKey}
                 onChange={(e) => setGroqApiKey(e.target.value)}
                 placeholder="API kalitini kiriting..."
@@ -348,11 +389,13 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
 
           {provider === 'gemini' && (
             <div className="bg-cyan-500/5 p-3.5 rounded-2xl border-0 text-xs space-y-1.5">
-              <label className="block font-semibold text-foreground">
+              <label htmlFor={apiKeyInputId} className="block font-semibold text-foreground">
                 Gemini API Key (Ixtiyoriy shaxsiy kalit):
               </label>
               <Input
+                id={apiKeyInputId}
                 type="password"
+                autoComplete="off"
                 value={geminiApiKey}
                 onChange={(e) => setGeminiApiKey(e.target.value)}
                 placeholder="AIza..."
@@ -370,6 +413,15 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
               onDragOver={(e) => e.preventDefault()}
               onDrop={handleDrop}
               onClick={() => fileInputRef.current?.click()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  fileInputRef.current?.click();
+                }
+              }}
+              role="button"
+              tabIndex={0}
+              aria-label="Jadval faylini tanlash"
               className={cn(
                 'rounded-3xl p-6 text-center cursor-pointer transition border-2 border-dashed',
                 file
@@ -382,6 +434,7 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
                 ref={fileInputRef}
                 onChange={handleFileChange}
                 accept=".xlsx,.xls,.csv,.pdf,.png,.jpg,.jpeg"
+                data-testid="ai-import-file-input"
                 className="hidden"
               />
               <div className="w-12 h-12 rounded-2xl bg-primary/10 text-primary flex items-center justify-center mx-auto mb-2">
@@ -433,6 +486,16 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
             </Button>
           </div>
 
+          {/* AI responded but could not extract anything: surface its message instead of showing nothing */}
+          {parsedResult && !parsedResult.success && (
+            <div
+              role="alert"
+              className="p-3.5 bg-destructive/10 rounded-2xl text-destructive text-xs font-semibold border-0"
+            >
+              {parsedResult.message || 'AI fayldan dars jadvalini ajrata olmadi. Boshqa fayl yoki dvigatelni sinab ko‘ring.'}
+            </div>
+          )}
+
           {/* Live Extracted Preview Section */}
           {parsedResult && parsedResult.success && (
             <div className="bg-muted/30 rounded-3xl p-4 sm:p-6 space-y-5 border-0 animate-in fade-in zoom-in-95 duration-200">
@@ -450,7 +513,7 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
                   </div>
                 </div>
                 <Badge variant="secondary" className="self-start sm:self-center font-bold text-[10px]">
-                  {parsedResult.provider.toUpperCase()} DVIGATELI
+                  {(parsedResult.provider || provider).toUpperCase()} DVIGATELI
                 </Badge>
               </div>
 
@@ -556,6 +619,7 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
                               onClick={() => handleRemoveStudent(idx)}
                               className="text-muted-foreground hover:text-destructive p-1.5 rounded-lg hover:bg-destructive/10 transition cursor-pointer"
                               title="Ro‘yxatdan o‘chirish"
+                              aria-label={`${st.fullName} — ro‘yxatdan o‘chirish`}
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -589,7 +653,7 @@ export const AiImportModal: React.FC<AiImportModalProps> = ({
                     variant="default"
                     size="sm"
                     onClick={handleConfirmSave}
-                    disabled={saving}
+                    disabled={saving || parsedResult.schedules.length === 0}
                     className="rounded-xl text-xs font-bold gap-2 bg-emerald-600 hover:bg-emerald-500 text-white"
                   >
                     <CheckCircle className="w-4 h-4" />

@@ -34,20 +34,27 @@ export const NotificationPreferencesModal: React.FC<NotificationPreferencesModal
   });
 
   useEffect(() => {
-    if (isOpen) {
-      setLoading(true);
-      notificationApi
-        .getPreferences()
-        .then((res) => {
-          if (res.data?.data) {
-            setPreferences(res.data.data);
-          }
-        })
-        .catch(() => {
-          // Keep defaults
-        })
-        .finally(() => setLoading(false));
-    }
+    if (!isOpen) return;
+    let cancelled = false;
+    setLoading(true);
+    notificationApi
+      .getPreferences()
+      .then((res) => {
+        if (cancelled) return;
+        if (res.data?.data) {
+          // Merge over the defaults so a partial payload can't leave checkboxes uncontrolled.
+          setPreferences((prev) => ({ ...prev, ...res.data.data }));
+        }
+      })
+      .catch(() => {
+        // Keep defaults
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [isOpen]);
 
   const handleToggle = (key: keyof NotificationPreference) => {
@@ -58,6 +65,8 @@ export const NotificationPreferencesModal: React.FC<NotificationPreferencesModal
   };
 
   const handleSave = async () => {
+    // Saving before the real preferences arrive would overwrite them with the defaults.
+    if (loading || saving) return;
     try {
       setSaving(true);
       await notificationApi.updatePreferences(preferences);
@@ -97,6 +106,7 @@ export const NotificationPreferencesModal: React.FC<NotificationPreferencesModal
         size="sm"
         onClick={handleSave}
         isLoading={saving}
+        disabled={loading}
         leftIcon={<Save className="w-4 h-4" />}
       >
         {t('common.save')}

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Save,
   CheckCheck,
@@ -58,6 +58,9 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [filterQuery, setFilterQuery] = useState('');
+  // Id of the session whose roster was requested last; used to ignore late
+  // responses that belong to a previously opened session.
+  const latestSessionId = useRef<number | null>(null);
 
   useEffect(() => {
     if (session && isOpen) {
@@ -66,6 +69,11 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
   }, [session, isOpen]);
 
   const loadRoster = async (sess: LessonSessionDto) => {
+    latestSessionId.current = sess.id;
+    // Clear the previous session's roster so it can never be shown or
+    // submitted against this session while the new roster is loading.
+    setRows([]);
+    setFilterQuery('');
     setLoading(true);
     setError(null);
     try {
@@ -79,7 +87,9 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
         setRows(mapped);
       } else {
         const res = await studentApi.getAll(undefined, undefined, sess.groupId);
-        const mapped: StudentRow[] = res.data.map((st: Student) => ({
+        if (latestSessionId.current !== sess.id) return;
+        const students: Student[] = Array.isArray(res.data) ? res.data : [];
+        const mapped: StudentRow[] = students.map((st: Student) => ({
           studentId: st.id,
           studentName: st.fullName,
           status: 'PRESENT',
@@ -88,10 +98,11 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
         setRows(mapped);
       }
     } catch (err) {
+      if (latestSessionId.current !== sess.id) return;
       console.error('Failed to load roster:', err);
       setError("O'quvchilar ro'yxatini yuklashda xatolik yuz berdi");
     } finally {
-      setLoading(false);
+      if (latestSessionId.current === sess.id) setLoading(false);
     }
   };
 
@@ -115,6 +126,7 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || loading) return;
     if (rows.length === 0) {
       setError("Davomat kiritish uchun guruhda o'quvchilar mavjud emas");
       return;
@@ -249,7 +261,7 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
             </div>
 
             {error && (
-              <div className="p-3 text-xs rounded-xl bg-destructive/10 text-destructive flex items-center gap-2">
+              <div role="alert" className="p-3 text-xs rounded-xl bg-destructive/10 text-destructive flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 shrink-0" />
                 <span>{error}</span>
               </div>
@@ -304,6 +316,7 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
                 value={filterQuery}
                 onChange={(e) => setFilterQuery(e.target.value)}
                 placeholder="O‘quvchi ismi bo‘yicha qidiruv..."
+                aria-label="O‘quvchi ismi bo‘yicha qidiruv"
                 className="h-9 text-xs bg-muted/30 border-0 rounded-xl focus-visible:ring-1"
               />
             )}
@@ -357,6 +370,7 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleStatusChange(row.studentId, 'PRESENT')}
+                              aria-pressed={row.status === 'PRESENT'}
                               className={`px-3 py-1 rounded-xl font-bold text-xs transition cursor-pointer flex items-center gap-1 border-0 ${
                                 row.status === 'PRESENT'
                                   ? 'bg-emerald-600 text-white shadow-xs'
@@ -369,6 +383,7 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleStatusChange(row.studentId, 'ABSENT')}
+                              aria-pressed={row.status === 'ABSENT'}
                               className={`px-3 py-1 rounded-xl font-bold text-xs transition cursor-pointer flex items-center gap-1 border-0 ${
                                 row.status === 'ABSENT'
                                   ? 'bg-rose-600 text-white shadow-xs'
@@ -381,6 +396,7 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleStatusChange(row.studentId, 'LATE')}
+                              aria-pressed={row.status === 'LATE'}
                               className={`px-2.5 py-1 rounded-xl font-bold text-xs transition cursor-pointer flex items-center gap-1 border-0 ${
                                 row.status === 'LATE'
                                   ? 'bg-amber-500 text-white shadow-xs'
@@ -393,6 +409,7 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleStatusChange(row.studentId, 'EXCUSED')}
+                              aria-pressed={row.status === 'EXCUSED'}
                               className={`px-2.5 py-1 rounded-xl font-bold text-xs transition cursor-pointer flex items-center gap-1 border-0 ${
                                 row.status === 'EXCUSED'
                                   ? 'bg-blue-600 text-white shadow-xs'
@@ -409,11 +426,19 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
                             value={row.notes}
                             onChange={(e) => handleNotesChange(row.studentId, e.target.value)}
                             placeholder="Izoh yozish..."
+                            aria-label={`${row.studentName} uchun izoh`}
                             className="h-8 text-xs bg-muted/30 border-0 rounded-lg focus-visible:ring-1"
                           />
                         </TableCell>
                       </TableRow>
                     ))}
+                    {filteredRows.length === 0 && (
+                      <TableRow className="border-0 hover:bg-transparent">
+                        <TableCell colSpan={4} className="py-8 text-center text-xs text-muted-foreground">
+                          Qidiruv bo‘yicha o‘quvchi topilmadi.
+                        </TableCell>
+                      </TableRow>
+                    )}
                   </TableBody>
                 </Table>
               </div>
@@ -439,7 +464,7 @@ export const AttendanceSheetModal: React.FC<AttendanceSheetModalProps> = ({
                 type="submit"
                 variant="default"
                 size="sm"
-                disabled={submitting || rows.length === 0}
+                disabled={submitting || loading || rows.length === 0}
                 className="shadow-sm shadow-primary/20 gap-1.5 rounded-xl border-0 font-semibold"
               >
                 <Save className="w-4 h-4" />

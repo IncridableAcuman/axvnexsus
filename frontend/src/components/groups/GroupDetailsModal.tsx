@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Users,
   ArrowRightLeft,
@@ -36,6 +36,7 @@ import {
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Skeleton } from '@/components/ui/skeleton';
 import { groupStructureApi } from '@/api';
+import { useToast } from '@/shared/ui/toast/ToastContext';
 import { StudentTransferModal } from './StudentTransferModal';
 import { StudentEnrollmentModal } from './StudentEnrollmentModal';
 import type { GroupDetailDto, GroupMembershipDto, StudyGroup, Student } from '@/types';
@@ -57,6 +58,7 @@ export const GroupDetailsModal: React.FC<GroupDetailsModalProps> = ({
   allStudents,
   onRefreshParent,
 }) => {
+  const toast = useToast();
   const [detail, setDetail] = useState<GroupDetailDto | null>(null);
   const [history, setHistory] = useState<GroupMembershipDto[]>([]);
   const [activeTab, setActiveTab] = useState<'members' | 'history'>('members');
@@ -66,26 +68,45 @@ export const GroupDetailsModal: React.FC<GroupDetailsModalProps> = ({
   const [transferTarget, setTransferTarget] = useState<GroupMembershipDto | null>(null);
   const [isEnrollModalOpen, setIsEnrollModalOpen] = useState(false);
 
+  // Tracks the most recently requested group so late responses for a
+  // previously opened group cannot overwrite the current one.
+  const latestRequestedId = useRef<number | null>(null);
+
   useEffect(() => {
     if (isOpen && groupId) {
+      // Do not show the previous group's data while the new one is loading.
+      setDetail(null);
+      setHistory([]);
+      setActiveTab('members');
       loadDetail(groupId);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, groupId]);
 
   const loadDetail = async (id: number) => {
+    latestRequestedId.current = id;
     try {
       setLoading(true);
       const [detailRes, historyRes] = await Promise.all([
         groupStructureApi.getDetail(id),
         groupStructureApi.getGroupHistory(id),
       ]);
-      setDetail(detailRes.data.data);
-      setHistory(historyRes.data.data);
+      if (latestRequestedId.current !== id) return;
+      setDetail(detailRes.data?.data ?? null);
+      setHistory(historyRes.data?.data ?? []);
     } catch (err) {
+      if (latestRequestedId.current !== id) return;
       console.error('Failed to load group details:', err);
+      toast.error('Xatolik', 'Guruh ma’lumotlarini yuklashda xatolik yuz berdi');
     } finally {
-      setLoading(false);
+      if (latestRequestedId.current === id) setLoading(false);
     }
+  };
+
+  const formatDate = (value?: string | null) => {
+    if (!value) return '—';
+    const d = new Date(value);
+    return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString();
   };
 
   const handleUnenrollStudent = async (studentId: number, studentName?: string) => {
@@ -101,8 +122,12 @@ export const GroupDetailsModal: React.FC<GroupDetailsModalProps> = ({
       await groupStructureApi.unenrollStudent(groupId, studentId, reason);
       await loadDetail(groupId);
       onRefreshParent();
-    } catch (err) {
+    } catch (err: unknown) {
       console.error('Failed to unenroll student:', err);
+      const msg =
+        (err as { response?: { data?: { message?: string } } })?.response?.data?.message ||
+        'O‘quvchini guruhdan chiqarishda xatolik yuz berdi';
+      toast.error('Xatolik', msg);
     } finally {
       setLoading(false);
     }
@@ -251,7 +276,7 @@ export const GroupDetailsModal: React.FC<GroupDetailsModalProps> = ({
                               </div>
                             </TableCell>
                             <TableCell className="text-xs text-muted-foreground py-3 border-0">
-                              {new Date(m.enrolledAt).toLocaleDateString()}
+                              {formatDate(m.enrolledAt)}
                             </TableCell>
                             <TableCell className="text-right py-3 border-0">
                               <div className="flex items-center justify-end gap-1.5">
@@ -316,8 +341,8 @@ export const GroupDetailsModal: React.FC<GroupDetailsModalProps> = ({
                               </Badge>
                             </TableCell>
                             <TableCell className="text-xs text-muted-foreground py-3 border-0">
-                              {new Date(h.enrolledAt).toLocaleDateString()}
-                              {h.leftAt && ` → ${new Date(h.leftAt).toLocaleDateString()}`}
+                              {formatDate(h.enrolledAt)}
+                              {h.leftAt && ` → ${formatDate(h.leftAt)}`}
                             </TableCell>
                             <TableCell className="text-xs text-muted-foreground py-3 border-0">
                               {h.transferReason || '—'}

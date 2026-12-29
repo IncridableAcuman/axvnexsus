@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { UserPlus } from 'lucide-react';
 import {
   Dialog,
@@ -35,8 +35,17 @@ export const StudentEnrollmentModal: React.FC<StudentEnrollmentModalProps> = ({
   const [selectedStudentId, setSelectedStudentId] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
+  // Clear the previous selection whenever the modal is reopened.
+  useEffect(() => {
+    if (isOpen) setSelectedStudentId('');
+  }, [isOpen, groupId]);
+
+  // Students who are already members of this group cannot be enrolled again.
+  const enrollableStudents = allStudents.filter((s) => s.studyGroup?.id !== groupId);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     if (!selectedStudentId) {
       toast.warning('Diqqat', 'Iltimos, biriktiriladigan o‘quvchini tanlang');
       return;
@@ -87,8 +96,10 @@ export const StudentEnrollmentModal: React.FC<StudentEnrollmentModalProps> = ({
               aria-label="O‘quvchini tanlang"
               className="flex h-10 w-full rounded-xl border-0 bg-muted/40 px-3 py-2 text-xs text-foreground shadow-none transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer font-medium"
             >
-              <option value="">O‘quvchini tanlang...</option>
-              {allStudents.map((s) => (
+              <option value="">
+                {enrollableStudents.length === 0 ? 'Biriktirish uchun o‘quvchilar mavjud emas' : 'O‘quvchini tanlang...'}
+              </option>
+              {enrollableStudents.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.fullName} ({s.gradeLevel}) {s.studyGroup ? `[Hozirgi: ${s.studyGroup.groupCode}]` : '[Guruhsiz]'}
                 </option>

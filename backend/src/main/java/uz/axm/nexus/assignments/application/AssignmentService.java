@@ -10,15 +10,22 @@ import uz.axm.nexus.assignments.domain.AssignmentSubmission;
 import uz.axm.nexus.assignments.infrastructure.AssignmentRepository;
 import uz.axm.nexus.assignments.infrastructure.AssignmentSubmissionRepository;
 import uz.axm.nexus.grading.application.GradingAndGamificationService;
+import uz.axm.nexus.shared.application.BusinessConflictException;
+import uz.axm.nexus.shared.application.ResourceNotFoundException;
 
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class AssignmentService {
+
+    private static final int DEFAULT_MAX_POINTS = 100;
+    private static final int EXCELLENT_PERCENT = 90;
 
     private final AssignmentRepository assignmentRepository;
     private final AssignmentSubmissionRepository submissionRepository;
@@ -38,7 +45,12 @@ public class AssignmentService {
 
     public Assignment getAssignmentById(Long id) {
         return assignmentRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Topshiriq topilmadi: " + id));
+                .orElseThrow(() -> new ResourceNotFoundException("Topshiriq topilmadi: " + id));
+    }
+
+    public AssignmentSubmission getSubmissionById(Long submissionId) {
+        return submissionRepository.findById(submissionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Yuborilgan topshiriq topilmadi: " + submissionId));
     }
 
     @Transactional
@@ -46,8 +58,14 @@ public class AssignmentService {
         if (assignment.getTitle() == null || assignment.getTitle().isBlank()) {
             throw new IllegalArgumentException("Topshiriq sarlavhasi kiritilishi shart!");
         }
+        if (assignment.getSubject() == null || assignment.getSubject().isBlank()) {
+            throw new IllegalArgumentException("Topshiriq fani (subject) kiritilishi shart!");
+        }
+        if (assignment.getIsActive() == null) {
+            assignment.setIsActive(true);
+        }
         if (assignment.getMaxPoints() == null || assignment.getMaxPoints() <= 0) {
-            assignment.setMaxPoints(100);
+            assignment.setMaxPoints(DEFAULT_MAX_POINTS);
         }
         assignment.setCreatedAt(LocalDateTime.now());
         return assignmentRepository.save(assignment);
@@ -63,6 +81,10 @@ public class AssignmentService {
                         .assignmentId(assignmentId)
                         .studentId(studentId)
                         .build());
+
+        if ("GRADED".equals(submission.getStatus())) {
+            throw new BusinessConflictException("Ushbu topshiriq allaqachon baholangan. Baholangan ishni qayta yuborib bo'lmaydi.");
+        }
 
         submission.setSubmissionText(submissionText);
         submission.setFileUrl(fileUrl);
@@ -120,10 +142,13 @@ public class AssignmentService {
     @Transactional
     public AssignmentSubmission gradeSubmission(Long submissionId, Long mentorId, Integer score, String feedback) {
         AssignmentSubmission submission = submissionRepository.findById(submissionId)
-                .orElseThrow(() -> new IllegalArgumentException("Yuborilgan topshiriq topilmadi: " + submissionId));
+                .orElseThrow(() -> new ResourceNotFoundException("Yuborilgan topshiriq topilmadi: " + submissionId));
 
-        if (score == null || score < 0 || score > 100) {
-            throw new IllegalArgumentException("Ball 0 dan 100 gacha bo'lishi kerak!");
+        Assignment assignment = getAssignmentById(submission.getAssignmentId());
+        int maxPoints = effectiveMaxPoints(assignment);
+
+        if (score == null || score < 0 || score > maxPoints) {
+            throw new IllegalArgumentException("Ball 0 dan " + maxPoints + " gacha bo'lishi kerak!");
         }
 
         submission.setScore(score);
@@ -136,9 +161,8 @@ public class AssignmentService {
         log.info("Topshiriq baholandi: ID={}, StudentID={}, Score={}", submissionId, saved.getStudentId(), score);
 
         // Gamification Excellent Evaluation Bonus (Configurable, default 25 XP)
-        if (gradingService != null && score >= 90) {
+        if (gradingService != null && isExcellent(score, maxPoints)) {
             try {
-                Assignment assignment = getAssignmentById(saved.getAssignmentId());
                 uz.axm.nexus.grading.domain.PointTransaction txExc = gradingService.awardAssignmentExcellent(
                         saved.getStudentId(),
                         saved.getAssignmentId(),
@@ -153,8 +177,16 @@ public class AssignmentService {
                 gradingService.unlockAchievementIfEligible(saved.getStudentId(), "EXCELLENT_ASSIGNMENT");
 
                 // Check 3 practical projects with high score for PRACTICAL_HERO
-                long excellentCount = submissionRepository.findByStudentId(saved.getStudentId()).stream()
-                        .filter(s -> s.getScore() != null && s.getScore() >= 90)
+                List<AssignmentSubmission> studentSubmissions = submissionRepository.findByStudentId(saved.getStudentId());
+                Map<Long, Integer> maxPointsByAssignment = new HashMap<>();
+                assignmentRepository.findAllById(studentSubmissions.stream()
+                                .map(AssignmentSubmission::getAssignmentId)
+                                .distinct()
+                                .toList())
+                        .forEach(a -> maxPointsByAssignment.put(a.getId(), effectiveMaxPoints(a)));
+                long excellentCount = studentSubmissions.stream()
+                        .filter(s -> s.getScore() != null
+                                && isExcellent(s.getScore(), maxPointsByAssignment.getOrDefault(s.getAssignmentId(), DEFAULT_MAX_POINTS)))
                         .count();
                 if (excellentCount >= 3) {
                     gradingService.unlockAchievementIfEligible(saved.getStudentId(), "PRACTICAL_HERO");
@@ -165,6 +197,16 @@ public class AssignmentService {
         }
 
         return saved;
+    }
+
+    private static int effectiveMaxPoints(Assignment assignment) {
+        Integer maxPoints = assignment.getMaxPoints();
+        return (maxPoints == null || maxPoints <= 0) ? DEFAULT_MAX_POINTS : maxPoints;
+    }
+
+    /** "A'lo" baho: maksimal ballning kamida 90 foizi. */
+    private static boolean isExcellent(int score, int maxPoints) {
+        return score * 100L >= (long) EXCELLENT_PERCENT * maxPoints;
     }
 
     public List<AssignmentSubmission> getSubmissionsByAssignment(Long assignmentId) {

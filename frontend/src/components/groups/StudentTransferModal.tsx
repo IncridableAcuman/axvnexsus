@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { ArrowRightLeft } from 'lucide-react';
 import {
   Dialog,
@@ -38,12 +38,22 @@ export const StudentTransferModal: React.FC<StudentTransferModalProps> = ({
   const [reason, setReason] = useState('');
   const [isLoading, setIsLoading] = useState(false);
 
+  // Reset the form for each new student / reopen so a previous target group or
+  // reason is never silently reused for a different student.
+  useEffect(() => {
+    if (isOpen) {
+      setTargetGroupId('');
+      setReason('');
+    }
+  }, [isOpen, membership?.studentId]);
+
   if (!membership) return null;
 
   const validGroups = availableGroups.filter((g) => g.id !== currentGroupId && g.status === 'ACTIVE');
 
   const handleTransfer = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
     if (!targetGroupId) {
       toast.warning('Diqqat', 'Iltimos, ko‘chirilayotgan maqsadli guruhni tanlang');
       return;
@@ -113,7 +123,9 @@ export const StudentTransferModal: React.FC<StudentTransferModalProps> = ({
               aria-label="Maqsadli yangi guruh"
               className="flex h-10 w-full rounded-xl border-0 bg-muted/40 px-3 py-2 text-xs text-foreground shadow-none transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer font-medium"
             >
-              <option value="">Guruhni tanlang...</option>
+              <option value="">
+                {validGroups.length === 0 ? 'Ko‘chirish uchun faol guruhlar mavjud emas' : 'Guruhni tanlang...'}
+              </option>
               {validGroups.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.groupCode} — {g.gradeLevel} ({g.subject || 'Dasturlash'}) [Sig‘im: {g.studentCount || 0}/{g.maxCapacity || 16}]

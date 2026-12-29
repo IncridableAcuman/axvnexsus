@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Users,
   Search,
@@ -85,7 +85,11 @@ export const GroupsDirectory: React.FC<GroupsDirectoryProps> = ({
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<StudyGroup | null>(null);
 
+  // Monotonic request id: a slow response for an old filter must not overwrite newer results.
+  const loadRequestIdRef = useRef(0);
+
   const loadGroups = async () => {
+    const requestId = ++loadRequestIdRef.current;
     try {
       setLoading(true);
       const res = await groupStructureApi.getAll(
@@ -95,16 +99,20 @@ export const GroupsDirectory: React.FC<GroupsDirectoryProps> = ({
         search || undefined,
         selectedBranch === 'all' ? undefined : Number(selectedBranch)
       );
-      setGroups(res.data);
+      if (requestId !== loadRequestIdRef.current) return;
+      setGroups(Array.isArray(res?.data) ? res.data : []);
     } catch (err) {
+      if (requestId !== loadRequestIdRef.current) return;
       console.error('Failed to load groups:', err);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestIdRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadGroups();
+    // Search is applied on submit only; filters reload immediately.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedGrade, selectedStatus, selectedBranch]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
@@ -187,9 +195,10 @@ export const GroupsDirectory: React.FC<GroupsDirectoryProps> = ({
           <Button
             variant="outline"
             size="sm"
-            onClick={loadGroups}
+            onClick={() => loadGroups()}
             disabled={loading}
             title="Yangilash"
+            aria-label="Yangilash"
             className="rounded-xl border-0 bg-muted/40 hover:bg-muted text-foreground"
           >
             <RefreshCw className={cn('w-4 h-4', loading && 'animate-spin')} />
@@ -407,7 +416,17 @@ export const GroupsDirectory: React.FC<GroupsDirectoryProps> = ({
             return (
               <Card
                 key={group.id}
+                role="button"
+                tabIndex={0}
+                aria-label={`${group.name || group.groupCode} guruhi tafsilotlari`}
                 onClick={() => handleOpenDetail(group.id)}
+                onKeyDown={(e) => {
+                  if (e.target !== e.currentTarget) return;
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    handleOpenDetail(group.id);
+                  }
+                }}
                 className="group relative bg-card text-card-foreground rounded-2xl p-5 shadow-[0_2px_14px_-2px_rgba(0,0,0,0.04)] dark:shadow-none hover:shadow-lg hover:-translate-y-1 transition-all duration-300 cursor-pointer flex flex-col justify-between border-0"
               >
                 <div>

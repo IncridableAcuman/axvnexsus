@@ -4,7 +4,7 @@ import React from 'react';
 import { AuthProvider } from '@/features/auth/AuthContext';
 import { I18nProvider } from '@/shared/i18n';
 import { queryClient } from '@/app/providers/QueryProvider';
-import { analyticsApi, studentApi } from '@/api';
+import { analyticsApi } from '@/api';
 import { AdminDashboardView } from '@/components/dashboard/AdminDashboardView';
 import { MentorDashboardView } from '@/components/dashboard/MentorDashboardView';
 import { StudentDashboardView } from '@/components/dashboard/StudentDashboardView';

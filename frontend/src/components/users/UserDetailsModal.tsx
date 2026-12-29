@@ -32,12 +32,12 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-2xl p-6 sm:p-7 rounded-3xl border-0 shadow-2xl bg-card text-card-foreground">
+      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto p-6 sm:p-7 rounded-3xl border-0 shadow-2xl bg-card text-card-foreground">
         <DialogHeader className="space-y-1.5">
           <div className="flex items-center gap-3">
             <Avatar className="w-11 h-11 rounded-2xl bg-primary/10 text-primary font-bold text-sm flex items-center justify-center shrink-0">
               <AvatarFallback className="rounded-2xl font-bold bg-primary/10 text-primary">
-                {user.fullName?.slice(0, 2).toUpperCase() || 'U'}
+                {user.fullName?.trim().slice(0, 2).toUpperCase() || 'U'}
               </AvatarFallback>
             </Avatar>
             <div>
@@ -58,7 +58,7 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
               <span className="text-[11px] font-semibold text-muted-foreground block">To‘liq ism:</span>
               <div className="flex items-center gap-2">
                 <User className="w-4 h-4 text-primary shrink-0" />
-                <span className="text-sm font-bold text-foreground">{user.fullName}</span>
+                <span className="text-sm font-bold text-foreground">{user.fullName || '—'}</span>
               </div>
             </div>
 
@@ -113,10 +113,10 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
           {/* Effective permissions */}
           <div className="space-y-2.5">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-bold text-foreground flex items-center gap-1.5">
+              <h3 className="text-xs font-bold text-foreground flex items-center gap-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-500" />
                 <span>Amaldagi ruxsatlar (Effective Permissions — {permissions.length} ta):</span>
-              </label>
+              </h3>
             </div>
 
             {permissions.length === 0 ? (
@@ -141,19 +141,23 @@ export const UserDetailsModal: React.FC<UserDetailsModalProps> = ({
           </div>
         </div>
 
-        <DialogFooter className="flex flex-col-reverse sm:flex-row sm:justify-between items-center gap-2 pt-2 border-t border-border/15">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => {
-              onClose();
-              onOpenRoleModal?.();
-            }}
-            className="w-full sm:w-auto rounded-xl border-0 bg-muted/60 hover:bg-muted text-foreground font-semibold gap-1.5"
-          >
-            <Key className="w-3.5 h-3.5 text-primary" />
-            <span>Rollarni o‘zgartirish</span>
-          </Button>
+        <DialogFooter
+          className={`flex flex-col-reverse sm:flex-row ${onOpenRoleModal ? 'sm:justify-between' : 'sm:justify-end'} items-center gap-2 pt-2 border-t border-border/15`}
+        >
+          {onOpenRoleModal && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                onClose();
+                onOpenRoleModal();
+              }}
+              className="w-full sm:w-auto rounded-xl border-0 bg-muted/60 hover:bg-muted text-foreground font-semibold gap-1.5"
+            >
+              <Key className="w-3.5 h-3.5 text-primary" />
+              <span>Rollarni o‘zgartirish</span>
+            </Button>
+          )}
           <Button
             variant="default"
             size="sm"

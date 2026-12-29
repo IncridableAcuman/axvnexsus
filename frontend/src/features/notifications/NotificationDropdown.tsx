@@ -86,19 +86,25 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onNa
     }
   }, []);
 
+  // Monotonic request id: when switching tabs quickly, a slow response for the previous tab
+  // must not replace the list of the tab that is currently selected.
+  const notificationsRequestIdRef = useRef(0);
+
   const fetchNotifications = useCallback(async () => {
+    const requestId = ++notificationsRequestIdRef.current;
     try {
       setLoading(true);
       const unreadOnly = activeTab === 'unread' ? true : undefined;
       const type = activeTab === 'announcements' ? 'ADMIN_ANNOUNCEMENT' : undefined;
       const res = await notificationApi.getAll(unreadOnly, type, 0, 20);
-      if (res.data?.data?.content) {
+      if (requestId !== notificationsRequestIdRef.current) return;
+      if (Array.isArray(res.data?.data?.content)) {
         setNotifications(res.data.data.content);
       }
     } catch {
       // Offline fallback
     } finally {
-      setLoading(false);
+      if (requestId === notificationsRequestIdRef.current) setLoading(false);
     }
   }, [activeTab]);
 
@@ -124,6 +130,16 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onNa
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  // Escape closes the dropdown (keyboard users have no "outside" to click).
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsOpen(false);
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen]);
 
   const handleMarkAsRead = async (e: React.MouseEvent, id: number) => {
     e.stopPropagation();
@@ -247,6 +263,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onNa
                       : 'text-[var(--text-muted)] hover:text-amber-600 dark:hover:text-amber-400 hover:bg-[var(--bg-surface)]'
                   }`}
                   title="AI Kunlik Xulosa (Groq / Gemini)"
+                  aria-label="AI Kunlik Xulosa (Groq / Gemini)"
                 >
                   <Sparkles className="w-4 h-4 text-amber-500" />
                 </button>
@@ -261,6 +278,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onNa
                     }}
                     className="p-1.5 rounded-lg text-xs text-blue-600 dark:text-blue-400 hover:bg-blue-500/10 transition cursor-pointer"
                     title="AI E’lon Yaratish"
+                    aria-label="AI E’lon Yaratish"
                   >
                     <Megaphone className="w-4 h-4" />
                   </button>
@@ -272,6 +290,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onNa
                     onClick={handleMarkAllAsRead}
                     className="p-1.5 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--brand-primary)] hover:bg-[var(--bg-surface)] transition cursor-pointer"
                     title={t('notifications.markAllRead')}
+                    aria-label={t('notifications.markAllRead')}
                   >
                     <CheckCheck className="w-4 h-4" />
                   </button>
@@ -284,6 +303,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onNa
                   }}
                   className="p-1.5 rounded-lg text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition cursor-pointer"
                   title={t('notifications.settings')}
+                  aria-label={t('notifications.settings')}
                 >
                   <Settings className="w-4 h-4" />
                 </button>
@@ -357,6 +377,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onNa
                       disabled={loadingAiDigest}
                       className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition cursor-pointer"
                       title="Qayta generatsiya qilish"
+                      aria-label="Qayta generatsiya qilish"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${loadingAiDigest ? 'animate-spin' : ''}`} />
                     </button>
@@ -365,6 +386,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onNa
                       onClick={() => setShowAiDigest(false)}
                       className="p-1 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-surface)] transition cursor-pointer text-xs"
                       title="Yopish"
+                      aria-label="Yopish"
                     >
                       ✕
                     </button>
@@ -413,7 +435,16 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onNa
                 notifications.map((item) => (
                   <div
                     key={item.id}
+                    role="button"
+                    tabIndex={0}
                     onClick={() => handleNotificationClick(item)}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return;
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleNotificationClick(item);
+                      }
+                    }}
                     className={`p-3.5 flex items-start gap-3 transition cursor-pointer hover:bg-[var(--bg-subtle)] ${
                       !item.read ? 'bg-[var(--brand-subtle)]/25' : ''
                     }`}
@@ -446,6 +477,7 @@ export const NotificationDropdown: React.FC<NotificationDropdownProps> = ({ onNa
                         onClick={(e) => handleMarkAsRead(e, item.id)}
                         className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--brand-primary)] hover:bg-[var(--bg-surface)] transition shrink-0 cursor-pointer"
                         title={t('notifications.markRead')}
+                        aria-label={t('notifications.markRead')}
                       >
                         <Check className="w-3.5 h-3.5" />
                       </button>

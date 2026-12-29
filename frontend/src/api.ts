@@ -761,6 +761,10 @@ export const resourceApi = {
   delete: (id: number) => {
     return api.delete(`/resources/${id}`);
   },
+  /** Authenticated binary download (a plain <a href> would not send the Bearer token). */
+  download: (id: number) => {
+    return api.get<Blob>(`/resources/${id}/download`, { responseType: 'blob' });
+  },
 };
 
 // ============================================================================

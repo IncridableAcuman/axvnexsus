@@ -51,10 +51,30 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Reset the form every time the modal is (re)opened so stale input/errors
+  // from a previous (cancelled or failed) attempt are not shown again.
+  useEffect(() => {
+    if (!isOpen) return;
+    setName('');
+    setGradeLevel('8-sinf');
+    setRoomLocation('Xona 101');
+    setLessonDays('Dush-Chor-Jum');
+    setLessonTime('14:00 - 16:00');
+    setMentorId(mentors[0]?.id);
+    setBranchId(undefined);
+    setMaxCapacity(16);
+    setError(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
       setError('Guruh nomi kiritilishi shart');
+      return;
+    }
+    if (!Number.isFinite(maxCapacity) || maxCapacity < 1 || maxCapacity > 30) {
+      setError("Maksimal sig'im 1 dan 30 gacha bo'lishi kerak");
       return;
     }
     setError(null);
@@ -89,7 +109,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-lg border-0 shadow-2xl rounded-2xl bg-card text-card-foreground">
+      <DialogContent className="sm:max-w-lg max-h-[90vh] overflow-y-auto border-0 shadow-2xl rounded-2xl bg-card text-card-foreground">
         <DialogHeader>
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
@@ -106,7 +126,7 @@ export const CreateGroupModal: React.FC<CreateGroupModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-1">
           {error && (
-            <div className="p-3 text-xs rounded-xl bg-destructive/10 text-destructive font-medium border-0">
+            <div role="alert" className="p-3 text-xs rounded-xl bg-destructive/10 text-destructive font-medium border-0">
               {error}
             </div>
           )}

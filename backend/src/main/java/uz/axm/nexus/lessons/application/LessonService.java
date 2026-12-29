@@ -39,7 +39,7 @@ public class LessonService {
 
     public Lesson getLessonById(Long id) {
         return lessonRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Dars topilmadi: " + id));
+                .orElseThrow(() -> new uz.axm.nexus.shared.application.ResourceNotFoundException("Dars topilmadi: " + id));
     }
 
     public List<Lesson> getLessonsByGroup(Long groupId) {
@@ -69,6 +69,9 @@ public class LessonService {
         }
         if (lesson.getPracticalDurationMinutes() == null) {
             lesson.setPracticalDurationMinutes(25);
+        }
+        if (lesson.getIsTemplate() == null) {
+            lesson.setIsTemplate(false);
         }
 
         lesson.setCreatedAt(LocalDateTime.now());
@@ -112,14 +115,18 @@ public class LessonService {
         existing.setPracticalDurationMinutes(updated.getPracticalDurationMinutes());
         existing.setExercises(updated.getExercises());
         existing.setHomework(updated.getHomework());
-        existing.setDurationMinutes(updated.getDurationMinutes());
+        if (updated.getDurationMinutes() != null && updated.getDurationMinutes() > 0) {
+            existing.setDurationMinutes(updated.getDurationMinutes());
+        }
         existing.setGroupId(updated.getGroupId());
         existing.setMentorId(updated.getMentorId());
         existing.setScheduleId(updated.getScheduleId());
         existing.setActualOutcome(updated.getActualOutcome());
         existing.setMentorNotes(updated.getMentorNotes());
         existing.setPresentationSlides(updated.getPresentationSlides());
-        existing.setIsTemplate(updated.getIsTemplate());
+        if (updated.getIsTemplate() != null) {
+            existing.setIsTemplate(updated.getIsTemplate());
+        }
         existing.setUpdatedAt(LocalDateTime.now());
 
         return lessonRepository.save(existing);
@@ -148,6 +155,9 @@ public class LessonService {
         Lesson lesson = getLessonById(id);
         String currentStatus = lesson.getStatus();
 
+        if (targetStatus == null || targetStatus.isBlank()) {
+            throw new IllegalArgumentException("Yangi status (status) kiritilishi shart!");
+        }
         targetStatus = targetStatus.toUpperCase().trim();
         if (!VALID_STATUSES.contains(targetStatus)) {
             throw new IllegalArgumentException("Noto'g'ri status: " + targetStatus);
@@ -168,7 +178,7 @@ public class LessonService {
         };
 
         if (!validTransition) {
-            throw new IllegalStateException(
+            throw new uz.axm.nexus.shared.application.BusinessConflictException(
                     String.format("Statusni '%s' holatidan '%s' holatiga o'tkazish taqiqlangan!", currentStatus, targetStatus)
             );
         }
@@ -176,7 +186,7 @@ public class LessonService {
         // Additional validation when publishing
         if ("PUBLISHED".equals(targetStatus)) {
             if (lesson.getGroupId() == null) {
-                throw new IllegalStateException("Darsni chop etish (PUBLISH) uchun biriktirilgan guruh ko'rsatilishi shart!");
+                throw new uz.axm.nexus.shared.application.BusinessConflictException("Darsni chop etish (PUBLISH) uchun biriktirilgan guruh ko'rsatilishi shart!");
             }
         }
 
@@ -236,6 +246,10 @@ public class LessonService {
 
     @Transactional
     public StudentLessonProgress recordStudentProgress(Long lessonId, Long studentId, String status, Integer score, String feedback) {
+        if (studentId == null) {
+            throw new IllegalArgumentException("O'quvchi ID raqami (studentId) kiritilishi shart!");
+        }
+        getLessonById(lessonId);
         StudentLessonProgress progress = progressRepository.findByLessonIdAndStudentId(lessonId, studentId)
                 .orElse(StudentLessonProgress.builder()
                         .lessonId(lessonId)
@@ -274,7 +288,7 @@ public class LessonService {
     public void deleteLesson(Long id) {
         Lesson lesson = getLessonById(id);
         if ("PUBLISHED".equals(lesson.getStatus()) || "COMPLETED".equals(lesson.getStatus())) {
-            throw new IllegalStateException("Chop etilgan yoki yakunlangan darsni to'g'ridan-to'g'ri o'chirib bo'lmaydi. Statusni ARCHIVED holatiga o'tkazing.");
+            throw new uz.axm.nexus.shared.application.BusinessConflictException("Chop etilgan yoki yakunlangan darsni to'g'ridan-to'g'ri o'chirib bo'lmaydi. Statusni ARCHIVED holatiga o'tkazing.");
         }
         lessonRepository.delete(lesson);
     }

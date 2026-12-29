@@ -84,7 +84,7 @@ class LearningResourceServiceTest {
         when(resourceRepository.findById(999L)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> resourceService.getById(999L))
-                .isInstanceOf(IllegalArgumentException.class)
+                .isInstanceOf(uz.axm.nexus.shared.application.ResourceNotFoundException.class)
                 .hasMessageContaining("Resurs topilmadi: 999");
     }
 }

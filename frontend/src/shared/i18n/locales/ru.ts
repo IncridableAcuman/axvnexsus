@@ -51,6 +51,7 @@ export const ru = {
     quickSearchTooltip: 'Быстрый поиск (Ctrl+K)',
   },
   nav: {
+    accountMenu: 'Меню пользователя',
     openSidebar: 'Открыть меню навигации',
     dashboard: 'Панель управления',
     analytics: 'Образовательная аналитика',
@@ -1206,6 +1207,12 @@ export const ru = {
       ministry: 'Министерство цифровых технологий',
       center: 'Центр развития цифрового образования',
     },
+  },
+  health: {
+    checking: 'Проверка...',
+    offline: 'Локальный режим',
+    offlineHint: 'Ожидание подключения к серверу',
+    online: 'Сервер: {status}',
   },
   errors: {
     ERR_RESOURCE_NOT_FOUND: 'Запрошенные данные или ресурс не найдены.',

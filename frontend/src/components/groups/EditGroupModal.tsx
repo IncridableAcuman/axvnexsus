@@ -79,6 +79,10 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
       setError('Guruh kodi kiritilishi shart');
       return;
     }
+    if (!Number.isFinite(maxCapacity) || maxCapacity < 1 || maxCapacity > 50) {
+      setError("Maksimal sig'im 1 dan 50 gacha bo'lishi kerak");
+      return;
+    }
 
     setLoading(true);
     setError(null);
@@ -132,7 +136,7 @@ export const EditGroupModal: React.FC<EditGroupModalProps> = ({
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-1">
           {error && (
-            <div className="flex items-center gap-2 p-3 text-xs rounded-lg bg-destructive/10 text-destructive border border-destructive/20">
+            <div role="alert" className="flex items-center gap-2 p-3 text-xs rounded-lg bg-destructive/10 text-destructive border border-destructive/20">
               <AlertCircle className="w-4 h-4 flex-shrink-0" />
               <span>{error}</span>
             </div>

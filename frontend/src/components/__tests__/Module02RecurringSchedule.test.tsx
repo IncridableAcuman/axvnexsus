@@ -6,7 +6,7 @@ import { AttendanceCalendar } from '../attendance/AttendanceCalendar';
 import { I18nProvider } from '@/shared/i18n';
 import { ToastProvider } from '@/shared/ui/toast/Toast';
 import { AuthProvider } from '@/features/auth/AuthContext';
-import { scheduleApi, attendanceApi, timeSlotApi } from '@/api';
+import { scheduleApi, attendanceApi } from '@/api';
 import type { Mentor, StudyGroup, Schedule, LessonSessionDto } from '@/types';
 
 vi.mock('@/api', () => ({
@@ -84,6 +84,12 @@ const mockRecurringSchedule: Schedule = {
   },
 };
 
+// Use today's local date so the session always falls inside the calendar's current week view.
+const todayLocal = (() => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+})();
+
 const mockCancelledSession: LessonSessionDto = {
   id: 99,
   scheduleId: 10,
@@ -92,7 +98,7 @@ const mockCancelledSession: LessonSessionDto = {
   mentorId: 1,
   mentorName: 'Abdurasharipov Izzatbek',
   subject: 'Computer Science Foundation',
-  lessonDate: '2026-11-20',
+  lessonDate: todayLocal,
   startTime: '09:30',
   endTime: '11:00',
   status: 'CANCELLED',

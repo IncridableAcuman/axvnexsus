@@ -47,7 +47,7 @@ public class AssessmentService {
 
     public Assessment getAssessmentById(Long id) {
         return assessmentRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Baholash (Test) topilmadi: " + id));
+                .orElseThrow(() -> new uz.axm.nexus.shared.application.ResourceNotFoundException("Baholash (Test) topilmadi: " + id));
     }
 
     public List<AssessmentQuestion> getQuestionsForAdminOrMentor(Long assessmentId) {
@@ -149,20 +149,20 @@ public class AssessmentService {
         Assessment assessment = getAssessmentById(assessmentId);
 
         if (!Boolean.TRUE.equals(assessment.getIsPublished())) {
-            throw new IllegalStateException("Ushbu test hali chop etilmagan!");
+            throw new uz.axm.nexus.shared.application.BusinessConflictException("Ushbu test hali chop etilmagan!");
         }
 
         LocalDateTime now = LocalDateTime.now();
         if (assessment.getStartTime() != null && now.isBefore(assessment.getStartTime())) {
-            throw new IllegalStateException("Test hali boshlanmagan. Boshlanish vaqti: " + assessment.getStartTime());
+            throw new uz.axm.nexus.shared.application.BusinessConflictException("Test hali boshlanmagan. Boshlanish vaqti: " + assessment.getStartTime());
         }
         if (assessment.getEndTime() != null && now.isAfter(assessment.getEndTime())) {
-            throw new IllegalStateException("Test topshirish muddati yakunlangan!");
+            throw new uz.axm.nexus.shared.application.BusinessConflictException("Test topshirish muddati yakunlangan!");
         }
 
         long existingCount = attemptRepository.countByAssessmentIdAndStudentId(assessmentId, studentId);
         if (existingCount >= assessment.getMaxAttempts()) {
-            throw new IllegalStateException("Siz berilgan barcha urinishlardan (" + assessment.getMaxAttempts() + " ta) foydalanib bo'ldingiz!");
+            throw new uz.axm.nexus.shared.application.BusinessConflictException("Siz berilgan barcha urinishlardan (" + assessment.getMaxAttempts() + " ta) foydalanib bo'ldingiz!");
         }
 
         StudentAssessmentAttempt attempt = StudentAssessmentAttempt.builder()
@@ -185,10 +185,10 @@ public class AssessmentService {
     @Transactional
     public StudentAssessmentAttempt submitAttempt(Long attemptId, Map<Long, String> answers) {
         StudentAssessmentAttempt attempt = attemptRepository.findById(attemptId)
-                .orElseThrow(() -> new IllegalArgumentException("Urinish topilmadi: " + attemptId));
+                .orElseThrow(() -> new uz.axm.nexus.shared.application.ResourceNotFoundException("Urinish topilmadi: " + attemptId));
 
         if (!"IN_PROGRESS".equals(attempt.getStatus())) {
-            throw new IllegalStateException("Ushbu test urinishi allaqachon yakunlangan!");
+            throw new uz.axm.nexus.shared.application.BusinessConflictException("Ushbu test urinishi allaqachon yakunlangan!");
         }
 
         Assessment assessment = getAssessmentById(attempt.getAssessmentId());
@@ -259,7 +259,7 @@ public class AssessmentService {
     @Transactional
     public StudentAssessmentAttempt gradeAttemptManually(Long attemptId, Long mentorId, Map<Long, Integer> questionScores, String mentorFeedback) {
         StudentAssessmentAttempt attempt = attemptRepository.findById(attemptId)
-                .orElseThrow(() -> new IllegalArgumentException("Urinish topilmadi: " + attemptId));
+                .orElseThrow(() -> new uz.axm.nexus.shared.application.ResourceNotFoundException("Urinish topilmadi: " + attemptId));
 
         int total = 0;
         List<StudentAnswer> answers = answerRepository.findByAttemptId(attemptId);
@@ -406,7 +406,7 @@ public class AssessmentService {
 
     public StudentAssessmentAttempt getAttemptById(Long attemptId) {
         return attemptRepository.findById(attemptId)
-                .orElseThrow(() -> new IllegalArgumentException("Urinish topilmadi: " + attemptId));
+                .orElseThrow(() -> new uz.axm.nexus.shared.application.ResourceNotFoundException("Urinish topilmadi: " + attemptId));
     }
 
     public List<StudentAnswer> getAttemptAnswers(Long attemptId) {

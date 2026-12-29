@@ -32,28 +32,38 @@ export const PermissionOverviewModal: React.FC<PermissionOverviewModalProps> = (
   const [roles, setRoles] = useState<RoleDto[]>([]);
   const [permissions, setPermissions] = useState<PermissionDto[]>([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isOpen) {
-      loadData();
-    }
-  }, [isOpen]);
+    if (!isOpen) return;
+    let cancelled = false;
 
-  const loadData = async () => {
-    try {
-      setLoading(true);
-      const [rolesRes, permsRes] = await Promise.all([
-        rbacApi.getRoles(),
-        rbacApi.getPermissions(),
-      ]);
-      setRoles(rolesRes.data.data);
-      setPermissions(permsRes.data.data);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+    const loadData = async () => {
+      try {
+        setLoading(true);
+        setError(null);
+        const [rolesRes, permsRes] = await Promise.all([
+          rbacApi.getRoles(),
+          rbacApi.getPermissions(),
+        ]);
+        if (cancelled) return;
+        setRoles(rolesRes.data?.data ?? []);
+        setPermissions(permsRes.data?.data ?? []);
+      } catch (err) {
+        console.error(err);
+        if (!cancelled) {
+          setError('Rollar va ruxsatlar ma’lumotlarini yuklashda xatolik yuz berdi');
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    loadData();
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
 
   // Group permissions by category
   const categories = Array.from(new Set(permissions.map((p) => p.category)));
@@ -81,6 +91,13 @@ export const PermissionOverviewModal: React.FC<PermissionOverviewModalProps> = (
           <div className="py-16 text-center text-xs text-muted-foreground">
             <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-primary" />
             <span>Ruxsatlar matritsasi yuklanmoqda...</span>
+          </div>
+        ) : error ? (
+          <div
+            role="alert"
+            className="py-10 px-4 text-center text-xs rounded-2xl bg-destructive/10 text-destructive"
+          >
+            {error}
           </div>
         ) : (
           <div className="space-y-4 py-2">
@@ -118,6 +135,16 @@ export const PermissionOverviewModal: React.FC<PermissionOverviewModalProps> = (
                   </TableRow>
                 </TableHeader>
                 <TableBody>
+                  {permissions.length === 0 && (
+                    <TableRow className="hover:bg-transparent">
+                      <TableCell
+                        colSpan={2 + roles.length}
+                        className="py-8 text-center text-xs text-muted-foreground"
+                      >
+                        Ruxsatlar ro‘yxati bo‘sh
+                      </TableCell>
+                    </TableRow>
+                  )}
                   {categories.map((cat) => {
                     const catPerms = permissions.filter((p) => p.category === cat);
                     return (

@@ -15,25 +15,29 @@ export const RichTextRenderer: React.FC<RichTextRendererProps> = ({ content, cla
   let codeBuffer: string[] = [];
   let codeLanguage = '';
 
+  const pushCodeBlock = (key: string) => {
+    elements.push(
+      <div
+        key={key}
+        className="my-3 rounded-2xl bg-slate-950 p-4 font-mono text-xs text-emerald-400 overflow-x-auto shadow-inner border border-slate-800"
+      >
+        <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800 text-[10px] text-slate-400 font-bold uppercase tracking-wider">
+          <span>{codeLanguage || 'KOD NAMOZASI'}</span>
+          <span className="text-emerald-500/80">SYNTAX HIGHLIGHTED</span>
+        </div>
+        <pre className="whitespace-pre leading-relaxed">{codeBuffer.join('\n')}</pre>
+      </div>
+    );
+    codeBuffer = [];
+    inCodeBlock = false;
+  };
+
   lines.forEach((line, index) => {
     // Code block toggle
     if (line.trim().startsWith('```')) {
       if (inCodeBlock) {
         // End of code block
-        elements.push(
-          <div
-            key={`code-${index}`}
-            className="my-3 rounded-2xl bg-slate-950 p-4 font-mono text-xs text-emerald-400 overflow-x-auto shadow-inner border border-slate-800"
-          >
-            <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800 text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-              <span>{codeLanguage || 'KOD NAMOZASI'}</span>
-              <span className="text-emerald-500/80">SYNTAX HIGHLIGHTED</span>
-            </div>
-            <pre className="whitespace-pre leading-relaxed">{codeBuffer.join('\n')}</pre>
-          </div>
-        );
-        codeBuffer = [];
-        inCodeBlock = false;
+        pushCodeBlock(`code-${index}`);
       } else {
         inCodeBlock = true;
         codeLanguage = line.trim().replace(/^```/, '');
@@ -55,9 +59,11 @@ export const RichTextRenderer: React.FC<RichTextRendererProps> = ({ content, cla
       trimmed.startsWith('> [!IMPORTANT]') ||
       trimmed.startsWith('> [!WARNING]')
     ) {
-      const isTip = trimmed.includes('TIP');
-      const isImp = trimmed.includes('IMPORTANT');
-      const isWarn = trimmed.includes('WARNING');
+      // Derive the callout type from the marker only, not from words in the callout text
+      const calloutType = trimmed.match(/^>\s*\[!([A-Z]+)\]/)?.[1];
+      const isTip = calloutType === 'TIP';
+      const isImp = calloutType === 'IMPORTANT';
+      const isWarn = calloutType === 'WARNING';
       const cleanText = trimmed.replace(/^>\s*\[![A-Z]+\]\s*/, '');
 
       elements.push(
@@ -176,21 +182,55 @@ export const RichTextRenderer: React.FC<RichTextRendererProps> = ({ content, cla
     );
   });
 
-  return <div className={`space-y-1 ${className}`}>{elements}</div>;
+  // Unterminated code fence: still render the buffered code instead of silently dropping it
+  if (inCodeBlock) {
+    pushCodeBlock('code-unterminated');
+  }
+
+  // Group consecutive <li> items into a real <ul>/<ol> so lists are valid HTML and get proper markers/semantics.
+  const grouped: React.ReactNode[] = [];
+  let listItems: React.ReactNode[] = [];
+  let listKind: 'ul' | 'ol' | null = null;
+  const flushList = () => {
+    if (!listKind || listItems.length === 0) return;
+    const ListTag = listKind;
+    grouped.push(
+      <ListTag key={`${listKind}-${grouped.length}`} className="pl-1 my-1">
+        {listItems}
+      </ListTag>
+    );
+    listItems = [];
+    listKind = null;
+  };
+  elements.forEach((el) => {
+    const key = React.isValidElement(el) ? String(el.key ?? '') : '';
+    const kind: 'ul' | 'ol' | null = key.startsWith('li-') ? 'ul' : key.startsWith('num-') ? 'ol' : null;
+    if (kind) {
+      if (listKind && listKind !== kind) flushList();
+      listKind = kind;
+      listItems.push(el);
+    } else {
+      flushList();
+      grouped.push(el);
+    }
+  });
+  flushList();
+
+  return <div className={`space-y-1 ${className}`}>{grouped}</div>;
 };
 
 // Inline rich text formatting: **bold**, `code`, *italic*
 export function formatInlineRichText(text: string): React.ReactNode {
   const parts = text.split(/(\*\*.*?\*\*|`.*?`|\*.*?\*)/g);
   return parts.map((part, i) => {
-    if (part.startsWith('**') && part.endsWith('**')) {
+    if (part.length > 4 && part.startsWith('**') && part.endsWith('**')) {
       return (
         <strong key={i} className="font-extrabold text-foreground">
           {part.slice(2, -2)}
         </strong>
       );
     }
-    if (part.startsWith('`') && part.endsWith('`')) {
+    if (part.length > 2 && part.startsWith('`') && part.endsWith('`')) {
       return (
         <code
           key={i}

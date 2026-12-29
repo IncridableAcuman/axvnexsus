@@ -61,7 +61,8 @@ public class AnalyticsAuthorizationService {
         if (requester == null) {
             throw new AuthenticationCredentialsNotFoundException("Autentifikatsiya talab etiladi.");
         }
-        if (isAdminOrCoordinator(requester)) {
+        if (isAdminOrCoordinator(requester) || hasRole(requester, "OBSERVER")) {
+            // OBSERVER — faqat o'qish huquqiga ega kuzatuvchi (matritsaga ko'ra mentor hisobotlarini ko'ra oladi)
             return;
         }
         if (isMentor(requester)) {
@@ -88,6 +89,12 @@ public class AnalyticsAuthorizationService {
         String clean = normalizeRole(role);
         return "SUPER_ADMIN".equals(clean) || "ADMIN".equals(clean) || "PROGRAM_ADMIN".equals(clean)
                 || "REGIONAL_COORDINATOR".equals(clean) || "COORDINATOR".equals(clean) || "CONTENT_MANAGER".equals(clean);
+    }
+
+    private boolean hasRole(User requester, String roleName) {
+        if (roleName.equals(normalizeRole(requester.getRole()))) return true;
+        return requester.getRoles() != null && requester.getRoles().stream()
+                .anyMatch(r -> roleName.equals(normalizeRole(r.getName())));
     }
 
     public boolean isMentor(User requester) {

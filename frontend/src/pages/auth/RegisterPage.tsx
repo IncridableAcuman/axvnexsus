@@ -151,26 +151,29 @@ export const RegisterPage: React.FC = () => {
           </div>
 
           <div className="pt-4 space-y-3">
-            <Link to="/login" className="block w-full">
-              <Button
-                variant="default"
-                size="lg"
-                className="w-full font-semibold rounded-xl border-0 bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white shadow-lg shadow-indigo-600/25"
-                leftIcon={<LogIn className="w-4 h-4" />}
-              >
+            {/* Button renders the Link itself (asChild) to avoid nesting a <button> inside an <a> */}
+            <Button
+              asChild
+              variant="default"
+              size="lg"
+              className="w-full font-semibold rounded-xl border-0 bg-gradient-to-r from-blue-600 via-indigo-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 text-white shadow-lg shadow-indigo-600/25"
+            >
+              <Link to="/login">
+                <LogIn className="w-4 h-4 shrink-0" />
                 <span>Tizimga kirish (HEMIS ID bilan)</span>
-              </Button>
-            </Link>
+              </Link>
+            </Button>
 
-            <Link to="/" className="block w-full">
-              <Button
-                variant="outline"
-                size="default"
-                className="w-full font-medium rounded-xl border-0 bg-muted/60 hover:bg-muted text-foreground"
-              >
+            <Button
+              asChild
+              variant="outline"
+              size="default"
+              className="w-full font-medium rounded-xl border-0 bg-muted/60 hover:bg-muted text-foreground"
+            >
+              <Link to="/">
                 <span>Bosh sahifaga qaytish</span>
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </div>
 

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { XCircle, CheckCircle2, ShieldCheck, AlertCircle } from 'lucide-react';
 import {
   Dialog,
@@ -35,10 +35,22 @@ export const MentorReviewModal: React.FC<MentorReviewModalProps> = ({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Reset the decision form whenever a different profile is opened or the modal is reopened,
+  // so a previous rejection reason / error never leaks into the next review.
+  const profileId = profile?.id;
+  useEffect(() => {
+    if (isOpen) {
+      setStatus('PUBLISHED');
+      setRejectionReason('');
+      setError(null);
+    }
+  }, [isOpen, profileId]);
+
   if (!profile) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     if (status === 'REJECTED' && !rejectionReason.trim()) {
       setError('Rad etish sababi ko‘rsatilishi shart');
       return;
@@ -78,7 +90,7 @@ export const MentorReviewModal: React.FC<MentorReviewModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-md bg-card text-card-foreground border-border/30 rounded-3xl p-6 shadow-2xl">
+      <DialogContent className="sm:max-w-md max-h-[90vh] overflow-y-auto bg-card text-card-foreground border-border/30 rounded-3xl p-6 shadow-2xl">
         <DialogHeader className="space-y-1.5 pb-2">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
@@ -123,12 +135,13 @@ export const MentorReviewModal: React.FC<MentorReviewModalProps> = ({
 
           {/* Decision Selector */}
           <div className="space-y-2">
-            <Label className="text-xs font-semibold text-foreground">
+            <Label id="mentor-review-decision-label" className="text-xs font-semibold text-foreground">
               Moderator qarori *
             </Label>
-            <div className="grid grid-cols-2 gap-2.5">
+            <div role="group" aria-labelledby="mentor-review-decision-label" className="grid grid-cols-2 gap-2.5">
               <button
                 type="button"
+                aria-pressed={status === 'PUBLISHED'}
                 onClick={() => setStatus('PUBLISHED')}
                 className={cn(
                   'p-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer',
@@ -143,6 +156,7 @@ export const MentorReviewModal: React.FC<MentorReviewModalProps> = ({
 
               <button
                 type="button"
+                aria-pressed={status === 'REJECTED'}
                 onClick={() => setStatus('REJECTED')}
                 className={cn(
                   'p-3 rounded-2xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer',
@@ -160,10 +174,11 @@ export const MentorReviewModal: React.FC<MentorReviewModalProps> = ({
           {/* Rejection Reason textarea */}
           {status === 'REJECTED' && (
             <div className="space-y-1.5 animate-fade-in">
-              <Label className="text-xs font-semibold text-foreground">
+              <Label htmlFor="mentor-review-rejection-reason" className="text-xs font-semibold text-foreground">
                 Rad etish sababi (Mentorga bildiriladi) *
               </Label>
               <Textarea
+                id="mentor-review-rejection-reason"
                 value={rejectionReason}
                 onChange={(e) => setRejectionReason(e.target.value)}
                 placeholder="Masalan: Tashqi URL manzillar noto'g'ri yoki ish tajribasi sertifikatlari talab etiladi..."

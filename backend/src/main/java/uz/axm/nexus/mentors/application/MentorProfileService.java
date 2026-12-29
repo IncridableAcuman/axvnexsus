@@ -61,6 +61,9 @@ public class MentorProfileService {
     public MentorProfileDto getProfileByUserId(Long userId) {
         if (userId == null) return null;
         return mentorProfileRepository.findByUserId(userId)
+                // Profilga user bog'lanmagan bo'lsa, foydalanuvchining Mentor yozuvi orqali topamiz
+                .or(() -> mentorRepository.findByUserId(userId)
+                        .flatMap(m -> mentorProfileRepository.findByMentorId(m.getId())))
                 .map(this::toFullDto)
                 .orElse(null);
     }
@@ -224,6 +227,7 @@ public class MentorProfileService {
     private MentorProfile createDefaultProfile(Mentor mentor) {
         MentorProfile profile = MentorProfile.builder()
                 .mentor(mentor)
+                .user(mentor.getUser())
                 .displayName(mentor.getFullName())
                 .headline(mentor.getRole())
                 .bio(mentor.getBio())

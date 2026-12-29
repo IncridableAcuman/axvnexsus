@@ -863,15 +863,15 @@ public class GradingAndGamificationService {
     @Transactional
     public StreakFreezeResult consumeStreakFreezeManually(Long studentId, LocalDate missedDate, Long authorizedUserId) {
         StudentStreak streak = studentStreakRepository.findByStudentId(studentId)
-                .orElseThrow(() -> new IllegalArgumentException("Talaba streaki topilmadi: " + studentId));
+                .orElseThrow(() -> new uz.axm.nexus.shared.application.ResourceNotFoundException("Talaba streaki topilmadi: " + studentId));
 
         if (streak.getStreakFreezeCount() == null || streak.getStreakFreezeCount() <= 0) {
-            throw new IllegalStateException("Sizda mavjud Streak Freeze mavjud emas!");
+            throw new uz.axm.nexus.shared.application.BusinessConflictException("Sizda mavjud Streak Freeze mavjud emas!");
         }
 
         LocalDate targetDate = missedDate != null ? missedDate : timeHelper.getCurrentAcademicDate().minusDays(1);
         if (streakFreezeHistoryRepository != null && streakFreezeHistoryRepository.existsByStudentIdAndUsedDateAndActionTypeIn(studentId, targetDate, List.of("AUTO_CONSUMED", "MANUAL_USED"))) {
-            throw new IllegalStateException("Ushbu sana (" + targetDate + ") uchun Streak Freeze allaqachon ishlatilgan!");
+            throw new uz.axm.nexus.shared.application.BusinessConflictException("Ushbu sana (" + targetDate + ") uchun Streak Freeze allaqachon ishlatilgan!");
         }
 
         streak.setStreakFreezeCount(streak.getStreakFreezeCount() - 1);
@@ -1503,7 +1503,7 @@ public class GradingAndGamificationService {
     @Transactional
     public Achievement updateAchievement(Long id, Achievement updated) {
         Achievement existing = achievementRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Yutuq topilmadi: " + id));
+                .orElseThrow(() -> new uz.axm.nexus.shared.application.ResourceNotFoundException("Yutuq topilmadi: " + id));
 
         if (updated.getTitle() != null && !updated.getTitle().isBlank()) existing.setTitle(updated.getTitle());
         if (updated.getDescription() != null) existing.setDescription(updated.getDescription());
@@ -1524,7 +1524,7 @@ public class GradingAndGamificationService {
     @Transactional
     public Achievement toggleAchievementStatus(Long id) {
         Achievement existing = achievementRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Yutuq topilmadi: " + id));
+                .orElseThrow(() -> new uz.axm.nexus.shared.application.ResourceNotFoundException("Yutuq topilmadi: " + id));
         existing.setIsActive(existing.getIsActive() == null || !existing.getIsActive());
         existing.setUpdatedAt(LocalDateTime.now());
         return achievementRepository.save(existing);

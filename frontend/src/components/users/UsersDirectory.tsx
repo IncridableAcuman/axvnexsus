@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Users,
   Search,
@@ -67,30 +67,44 @@ export const UsersDirectory: React.FC = () => {
   const [isCreateUserOpen, setIsCreateUserOpen] = useState(false);
   const [isTogglingStatus, setIsTogglingStatus] = useState(false);
 
+  // Debounce the search box so we don't fire a request on every keystroke.
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  useEffect(() => {
+    const handle = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 300);
+    return () => clearTimeout(handle);
+  }, [searchQuery]);
+
+  // Monotonic request id: responses that arrive out of order must not overwrite newer results.
+  const requestIdRef = useRef(0);
+
   useEffect(() => {
     fetchUsers();
-  }, [searchQuery, selectedRole, selectedStatus, currentPage]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [debouncedQuery, selectedRole, selectedStatus, currentPage]);
 
   const fetchUsers = async () => {
+    const requestId = ++requestIdRef.current;
     try {
       setLoading(true);
       const res = await userApi.getUsers({
-        query: searchQuery || undefined,
+        query: debouncedQuery || undefined,
         role: selectedRole !== 'ALL' ? selectedRole : undefined,
         enabled: selectedStatus === 'ALL' ? undefined : selectedStatus === 'ACTIVE',
         page: currentPage,
         size: pageSize,
       });
 
+      if (requestId !== requestIdRef.current) return;
       const pageData = res.data.data;
       setUsers(pageData.content || []);
       setTotalPages(pageData.totalPages || 1);
       setTotalElements(pageData.totalElements || 0);
     } catch (err) {
+      if (requestId !== requestIdRef.current) return;
       console.error(err);
       toast.error('Xatolik', 'Foydalanuvchilarni yuklashda xatolik yuz berdi');
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   };
 
@@ -253,6 +267,7 @@ export const UsersDirectory: React.FC = () => {
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
               <Input
                 placeholder="Ism, email, login yoki telefon orqali qidirish..."
+                aria-label="Foydalanuvchilarni qidirish"
                 value={searchQuery}
                 onChange={(e) => {
                   setSearchQuery(e.target.value);

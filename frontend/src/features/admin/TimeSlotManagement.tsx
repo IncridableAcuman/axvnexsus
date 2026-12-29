@@ -298,6 +298,7 @@ export const TimeSlotManagement: React.FC = () => {
                           onClick={() => openEditModal(slot)}
                           className="h-8 w-8 p-0 rounded-lg text-muted-foreground hover:text-foreground"
                           title={t('scheduling.editSlot')}
+                          aria-label={`${t('scheduling.editSlot')}: ${slot.name}`}
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </Button>
@@ -313,6 +314,7 @@ export const TimeSlotManagement: React.FC = () => {
                           disabled={deleteMutation.isPending || (slot.usageCount ? slot.usageCount > 0 : false)}
                           className="h-8 w-8 p-0 rounded-lg text-muted-foreground hover:text-rose-500 disabled:opacity-30"
                           title={slot.usageCount && slot.usageCount > 0 ? "Jadvalda ishlatilayotgani sababli o'chirib bo'lmaydi" : "O'chirish"}
+                          aria-label={`O'chirish: ${slot.name}`}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </Button>
@@ -348,8 +350,9 @@ export const TimeSlotManagement: React.FC = () => {
 
           <form onSubmit={handleFormSubmit} className="space-y-4 pt-2">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">{t('scheduling.slotName')} *</Label>
+              <Label htmlFor="ts-name" className="text-xs font-semibold">{t('scheduling.slotName')} *</Label>
               <Input
+                id="ts-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Masalan: Ertalabki smena (Morning)"
@@ -360,9 +363,10 @@ export const TimeSlotManagement: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">{t('scheduling.startTime')} *</Label>
+                <Label htmlFor="ts-start" className="text-xs font-semibold">{t('scheduling.startTime')} *</Label>
                 <Input
                   type="time"
+                  id="ts-start"
                   value={startTime}
                   onChange={(e) => {
                     setStartTime(e.target.value);
@@ -378,9 +382,10 @@ export const TimeSlotManagement: React.FC = () => {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">{t('scheduling.endTime')} *</Label>
+                <Label htmlFor="ts-end" className="text-xs font-semibold">{t('scheduling.endTime')} *</Label>
                 <Input
                   type="time"
+                  id="ts-end"
                   value={endTime}
                   onChange={(e) => {
                     setEndTime(e.target.value);
@@ -398,9 +403,10 @@ export const TimeSlotManagement: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">Davomiyligi (daqiqa)</Label>
+                <Label htmlFor="ts-duration" className="text-xs font-semibold">Davomiyligi (daqiqa)</Label>
                 <Input
                   type="number"
+                  id="ts-duration"
                   value={durationMinutes}
                   onChange={(e) => setDurationMinutes(Number(e.target.value))}
                   placeholder="90"
@@ -409,9 +415,10 @@ export const TimeSlotManagement: React.FC = () => {
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold">{t('scheduling.displayOrder')}</Label>
+                <Label htmlFor="ts-order" className="text-xs font-semibold">{t('scheduling.displayOrder')}</Label>
                 <Input
                   type="number"
+                  id="ts-order"
                   value={displayOrder}
                   onChange={(e) => setDisplayOrder(Number(e.target.value))}
                   placeholder="1"
@@ -421,8 +428,9 @@ export const TimeSlotManagement: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Tavsif (Ixtiyoriy)</Label>
+              <Label htmlFor="ts-desc" className="text-xs font-semibold">Tavsif (Ixtiyoriy)</Label>
               <Input
+                id="ts-desc"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Dars vaqti bo‘yicha qo‘shimcha izoh"

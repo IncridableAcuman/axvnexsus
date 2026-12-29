@@ -56,8 +56,44 @@ import { resourceApi } from '@/api';
 import type { LearningResourceDto } from '@/types';
 import { cn } from '@/lib/utils';
 
+// Must match spring.servlet.multipart.max-file-size on the backend.
+const MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
+
+const isHttpUrl = (value: string): boolean => {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+};
+
 export const ResourceLibrary: React.FC = () => {
   const toast = useToast();
+
+  const [downloadingId, setDownloadingId] = useState<number | null>(null);
+
+  // Download through the authenticated axios client: the endpoint requires a JWT, which a plain link cannot send.
+  const handleDownload = async (res: LearningResourceDto) => {
+    if (downloadingId !== null) return;
+    setDownloadingId(res.id);
+    try {
+      const response = await resourceApi.download(res.id);
+      const url = URL.createObjectURL(response.data);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = res.fileName || res.title || `resource_${res.id}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    } catch (err) {
+      console.error('Download failed:', err);
+      toast.error('Xatolik', 'Faylni yuklab bo‘lmadi');
+    } finally {
+      setDownloadingId(null);
+    }
+  };
   const auth = useOptionalAuth();
   const isAdmin = auth ? auth.isAdmin : true;
   const isMentor = auth ? auth.isMentor : true;
@@ -94,13 +130,22 @@ export const ResourceLibrary: React.FC = () => {
     try {
       setLoading(true);
       const res = await resourceApi.search();
-      if (res.data && res.data.length > 0) {
-        setResources(res.data);
+      const list = Array.isArray(res?.data) ? res.data : [];
+      // Sample data is only a demo fallback for the unauthenticated preview. For real users an
+      // empty library must stay empty (otherwise deleting the last resource "resurrects" fake,
+      // undeletable sample items).
+      if (list.length > 0 || auth) {
+        setResources(list);
       } else {
         setResources(getDefaultSampleResources());
       }
     } catch {
-      setResources(getDefaultSampleResources());
+      if (auth) {
+        setResources([]);
+        toast.error('Xatolik', 'Resurslarni yuklab bo‘lmadi');
+      } else {
+        setResources(getDefaultSampleResources());
+      }
     } finally {
       setLoading(false);
     }
@@ -108,12 +153,36 @@ export const ResourceLibrary: React.FC = () => {
 
   useEffect(() => {
     loadResources();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Validate on selection so the user gets immediate feedback instead of a failed 50MB upload.
+  const selectUploadFile = (file: File | null) => {
+    if (file && file.size > MAX_UPLOAD_BYTES) {
+      toast.error(
+        'Fayl juda katta',
+        `${file.name} hajmi ${(file.size / (1024 * 1024)).toFixed(1)}MB. Maksimal hajm: 50MB`
+      );
+      setUploadFile(null);
+      return;
+    }
+    if (file && file.size === 0) {
+      toast.error('Bo‘sh fayl', `${file.name} fayli bo‘sh`);
+      setUploadFile(null);
+      return;
+    }
+    setUploadFile(file);
+  };
 
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (uploading) return;
     if (!uploadFile) {
       toast.error('Fayl tanlanmadi', 'Iltimos, yuklash uchun fayl tanlang');
+      return;
+    }
+    if (uploadFile.size > MAX_UPLOAD_BYTES) {
+      toast.error('Fayl juda katta', 'Maksimal hajm: 50MB');
       return;
     }
 
@@ -146,8 +215,14 @@ export const ResourceLibrary: React.FC = () => {
 
   const handleLinkSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingLink) return;
     if (!linkUrl.trim() || !linkTitle.trim()) {
       toast.error('Ma’lumot yetarli emas', 'Sarlavha va URL kiritilishi shart');
+      return;
+    }
+    // Only http(s) links: the URL is rendered as an <a href>, so `javascript:` etc. must be rejected.
+    if (!isHttpUrl(linkUrl.trim())) {
+      toast.error('Noto‘g‘ri havola', 'URL http:// yoki https:// bilan boshlanishi kerak');
       return;
     }
 
@@ -198,7 +273,7 @@ export const ResourceLibrary: React.FC = () => {
     return resources.filter((r) => {
       const matchesSearch =
         searchQuery === '' ||
-        r.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (r.title ?? '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (r.description && r.description.toLowerCase().includes(searchQuery.toLowerCase())) ||
         (r.tags && r.tags.toLowerCase().includes(searchQuery.toLowerCase())) ||
         (r.subject && r.subject.toLowerCase().includes(searchQuery.toLowerCase()));
@@ -749,13 +824,14 @@ export const ResourceLibrary: React.FC = () => {
                           <Button
                             variant="default"
                             size="sm"
-                            asChild
+                            type="button"
+                            onClick={() => handleDownload(res)}
+                            disabled={downloadingId === res.id}
+                            aria-busy={downloadingId === res.id}
                             className="h-8 text-xs font-semibold rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-sm border-0 cursor-pointer"
                           >
-                            <a href={`/api/resources/${res.id}/download`} download>
                               <Download className="w-3.5 h-3.5 mr-1" />
-                              Yuklash
-                            </a>
+                              {downloadingId === res.id ? 'Yuklanmoqda...' : 'Yuklash'}
                           </Button>
                         )}
 
@@ -865,13 +941,14 @@ export const ResourceLibrary: React.FC = () => {
                     <Button
                       variant="default"
                       size="sm"
-                      asChild
+                      type="button"
+                      onClick={() => handleDownload(res)}
+                      disabled={downloadingId === res.id}
+                      aria-busy={downloadingId === res.id}
                       className="h-8 text-xs font-semibold rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white shadow-sm border-0 cursor-pointer"
                     >
-                      <a href={`/api/resources/${res.id}/download`} download>
                         <Download className="w-3.5 h-3.5 mr-1" />
-                        Yuklash
-                      </a>
+                        {downloadingId === res.id ? 'Yuklanmoqda...' : 'Yuklash'}
                     </Button>
                   )}
 
@@ -917,12 +994,21 @@ export const ResourceLibrary: React.FC = () => {
             </DialogHeader>
 
             <form onSubmit={handleUploadSubmit} className="p-6 space-y-4">
-              <div className="rounded-2xl p-6 text-center cursor-pointer bg-muted/40 hover:bg-muted/60 transition-colors border-0">
+              <div
+                className="rounded-2xl p-6 text-center cursor-pointer bg-muted/40 hover:bg-muted/60 transition-colors border-0 focus-within:ring-2 focus-within:ring-emerald-500"
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  selectUploadFile(e.dataTransfer.files?.[0] || null);
+                }}
+              >
+                {/* sr-only (not `hidden`) keeps the input reachable by keyboard/screen readers */}
                 <input
                   type="file"
-                  onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
-                  className="hidden"
+                  onChange={(e) => selectUploadFile(e.target.files?.[0] || null)}
+                  className="sr-only"
                   id="file-input"
+                  data-testid="resource-file-input"
                 />
                 <label htmlFor="file-input" className="cursor-pointer space-y-2 block">
                   <div className="w-10 h-10 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 flex items-center justify-center mx-auto">

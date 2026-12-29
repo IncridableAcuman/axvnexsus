@@ -50,6 +50,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return Array.from(new Set(filteredNavItems.map((item) => item.sectionKey || item.section || 'nav.sectionMain')))
   }, [filteredNavItems])
 
+  // Escape closes the mobile drawer.
+  React.useEffect(() => {
+    if (!isMobileOpen) return
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseMobile()
+    }
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [isMobileOpen, onCloseMobile])
+
   const renderNavList = () => (
     <div className="flex-1 py-4 px-2 space-y-6 overflow-y-auto">
       {sections.map((sectionKey) => {
@@ -84,6 +94,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     isCollapsed && 'justify-center px-2 hover:translate-x-0'
                   )}
                   aria-current={isActive ? 'page' : undefined}
+                  aria-label={isCollapsed ? t(item.labelKey || item.label || '') : undefined}
                 >
                   {/* Active Indicator Bar on the left */}
                   {isActive && !isCollapsed && (
@@ -194,8 +205,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
           {!isCollapsed ? (
             <>
               <div
-                className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0 group"
+                role="button"
+                tabIndex={0}
+                aria-label={t('nav.dashboard')}
+                className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0 group rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 onClick={() => onSelectTab('dashboard')}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    onSelectTab('dashboard')
+                  }
+                }}
               >
                 <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-blue-600 via-indigo-600 to-cyan-400 text-white flex items-center justify-center font-black text-sm shadow-md shadow-blue-500/20 shrink-0 group-hover:scale-105 transition-transform">
                   AXV

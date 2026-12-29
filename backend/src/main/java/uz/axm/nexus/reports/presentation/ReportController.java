@@ -40,7 +40,7 @@ public class ReportController {
     }
 
     @GetMapping("/group/{groupId}/pdf")
-    @PreAuthorize("hasAuthority('reports.read') or hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PROGRAM_ADMIN', 'MENTOR')")
+    @PreAuthorize("(hasAuthority('reports.read') and !hasRole('STUDENT')) or hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PROGRAM_ADMIN', 'MENTOR')")
     @Operation(summary = "Guruh umumiy o'zlashtirish va natijalari hisobotini PDF formatida yuklab olish")
     public ResponseEntity<byte[]> exportGroupPerformancePdf(
             @PathVariable Long groupId,
@@ -55,7 +55,7 @@ public class ReportController {
     }
 
     @GetMapping("/assessment/{assessmentId}/pdf")
-    @PreAuthorize("hasAuthority('reports.read') or hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PROGRAM_ADMIN', 'MENTOR')")
+    @PreAuthorize("(hasAuthority('reports.read') and !hasRole('STUDENT')) or hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PROGRAM_ADMIN', 'MENTOR')")
     @Operation(summary = "Test yoki oraliq baholash natijalari hisobotini PDF formatida yuklab olish")
     public ResponseEntity<byte[]> exportAssessmentResultsPdf(
             @PathVariable Long assessmentId
@@ -68,7 +68,7 @@ public class ReportController {
     }
 
     @GetMapping("/attendance/{groupId}/pdf")
-    @PreAuthorize("hasAuthority('reports.read') or hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PROGRAM_ADMIN', 'MENTOR')")
+    @PreAuthorize("(hasAuthority('reports.read') and !hasRole('STUDENT')) or hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PROGRAM_ADMIN', 'MENTOR')")
     @Operation(summary = "Guruh davomat statistikasi hisobotini PDF formatida yuklab olish")
     public ResponseEntity<byte[]> exportAttendancePdf(
             @PathVariable Long groupId,
@@ -83,7 +83,7 @@ public class ReportController {
     }
 
     @GetMapping("/lesson-completion/{groupId}/pdf")
-    @PreAuthorize("hasAuthority('reports.read') or hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PROGRAM_ADMIN', 'MENTOR')")
+    @PreAuthorize("(hasAuthority('reports.read') and !hasRole('STUDENT')) or hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PROGRAM_ADMIN', 'MENTOR')")
     @Operation(summary = "Darslar bajarilishi va mavzular qamrovi hisobotini PDF formatida yuklab olish")
     public ResponseEntity<byte[]> exportLessonCompletionPdf(
             @PathVariable Long groupId
@@ -96,7 +96,7 @@ public class ReportController {
     }
 
     @GetMapping("/mentor/{mentorId}/pdf")
-    @PreAuthorize("hasAuthority('reports.read') or hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PROGRAM_ADMIN', 'MENTOR', 'OBSERVER')")
+    @PreAuthorize("(hasAuthority('reports.read') and !hasRole('STUDENT')) or hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PROGRAM_ADMIN', 'MENTOR', 'OBSERVER')")
     @Operation(summary = "Mentor pedagogik yuklamasi va faoliyati hisobotini PDF formatida yuklab olish")
     public ResponseEntity<byte[]> exportMentorActivityPdf(
             @PathVariable Long mentorId,
@@ -111,7 +111,7 @@ public class ReportController {
     }
 
     @GetMapping("/subjects/pdf")
-    @PreAuthorize("hasAuthority('reports.read') or hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PROGRAM_ADMIN', 'OBSERVER')")
+    @PreAuthorize("(hasAuthority('reports.read') and !hasRole('STUDENT')) or hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PROGRAM_ADMIN', 'OBSERVER')")
     @Operation(summary = "Fanlar kesimidagi ta'lim samaradorligi hisobotini PDF formatida yuklab olish")
     public ResponseEntity<byte[]> exportSubjectsPdf(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
@@ -125,7 +125,7 @@ public class ReportController {
     }
 
     @GetMapping("/academic-period/{periodId}/pdf")
-    @PreAuthorize("hasAuthority('reports.read') or hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PROGRAM_ADMIN', 'OBSERVER')")
+    @PreAuthorize("(hasAuthority('reports.read') and !hasRole('STUDENT')) or hasAnyRole('SUPER_ADMIN', 'ADMIN', 'PROGRAM_ADMIN', 'OBSERVER')")
     @Operation(summary = "Semestr / O'quv davri yakuniy hisobotini PDF formatida yuklab olish")
     public ResponseEntity<byte[]> exportAcademicPeriodPdf(
             @PathVariable Long periodId

@@ -110,7 +110,7 @@ export const StudentsList: React.FC<StudentsListProps> = ({
   const filteredStudents = useMemo(() => {
     return students.filter((s) => {
       const searchMatch =
-        s.fullName.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        (s.fullName ?? '').toLowerCase().includes(searchTerm.toLowerCase()) ||
         (s.studentIdNumber && s.studentIdNumber.toLowerCase().includes(searchTerm.toLowerCase())) ||
         (s.pinfl && s.pinfl.includes(searchTerm));
 
@@ -135,6 +135,12 @@ export const StudentsList: React.FC<StudentsListProps> = ({
   }, [searchTerm, selectedGrade, selectedGroup, selectedStatus, pageSize]);
 
   const totalPages = Math.max(1, Math.ceil(filteredStudents.length / pageSize));
+
+  // Keep the current page in range when the list shrinks (e.g. after deleting/archiving the
+  // last student on the last page), otherwise an empty page is shown.
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
   const startIndex = (currentPage - 1) * pageSize;
   const endIndex = Math.min(startIndex + pageSize, filteredStudents.length);
   const paginatedStudents = useMemo(() => {
@@ -192,37 +198,49 @@ export const StudentsList: React.FC<StudentsListProps> = ({
     }
   };
 
-  const handleCopyStudentId = (id: string, e: React.MouseEvent) => {
+  const handleCopyStudentId = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    navigator.clipboard.writeText(id);
+    try {
+      // navigator.clipboard is undefined on insecure origins and writeText may reject.
+      if (!navigator.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(id);
+    } catch {
+      return;
+    }
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 2000);
   };
 
   const handleExportCSV = () => {
     const headers = ['#', 'F.I.Sh', 'PINFL', 'ID Raqami', 'Sinf', 'Guruh', 'Filial', 'Mentor', 'Holat'];
+    // RFC 4180: wrap in quotes and double any embedded quotes.
+    const cell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const rows = filteredStudents.map((s, idx) => [
       idx + 1,
-      `"${s.fullName}"`,
-      `"${s.pinfl || ''}"`,
-      `"${s.studentIdNumber || ''}"`,
-      `"${s.gradeLevel || ''}"`,
-      `"${s.studyGroup?.groupCode || ''}"`,
-      `"${s.branchLocation || ''}"`,
-      `"${s.mentor?.fullName || ''}"`,
-      `"${s.status}"`,
+      cell(s.fullName),
+      cell(s.pinfl),
+      cell(s.studentIdNumber),
+      cell(s.gradeLevel),
+      cell(s.studyGroup?.groupCode),
+      cell(s.branchLocation),
+      cell(s.mentor?.fullName),
+      cell(s.status),
     ]);
 
-    const csvContent =
-      'data:text/csv;charset=utf-8,\uFEFF' +
-      [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
+    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((e) => e.join(','))].join('\n');
+    // A Blob URL instead of an encodeURI'd data: URI — encodeURI leaves '#' unescaped, so the
+    // browser treated everything after the leading '#' header as a URL fragment (empty file).
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const now = new Date();
+    const localDate = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
     const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `axvhub_oquvchilar_${new Date().toISOString().slice(0, 10)}.csv`);
+    link.setAttribute('href', url);
+    link.setAttribute('download', `axvhub_oquvchilar_${localDate}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   const handleCreateStudent = async (e: React.FormEvent) => {
@@ -551,6 +569,7 @@ export const StudentsList: React.FC<StudentsListProps> = ({
                               onClick={(e) => handleCopyStudentId(st.studentIdNumber!, e)}
                               className="h-6 w-6 text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors cursor-pointer"
                               title="ID dan nusxa olish"
+                              aria-label="ID dan nusxa olish"
                             >
                               {copiedId === st.studentIdNumber ? (
                                 <Check className="w-3.5 h-3.5 text-emerald-500" />

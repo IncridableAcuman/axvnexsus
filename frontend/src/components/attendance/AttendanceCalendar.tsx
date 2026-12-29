@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Calendar as CalendarIcon,
   Clock,
@@ -71,7 +71,12 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
   const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
 
+  // Monotonic request id: quick week/month navigation must not let a slow, stale
+  // response overwrite the sessions of the period the user is looking at now.
+  const loadRequestIdRef = useRef(0);
+
   const loadData = async () => {
+    const requestId = ++loadRequestIdRef.current;
     try {
       setLoading(true);
       const mentorIdNum = selectedMentor !== 'all' ? Number(selectedMentor) : undefined;
@@ -103,6 +108,7 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
         attendanceApi.getTodaySessions(mentorIdNum),
       ]);
 
+      if (requestId !== loadRequestIdRef.current) return;
       if (sessRes?.data?.data) {
         setSessions(sessRes.data.data);
       }
@@ -110,9 +116,10 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
         setTodaySessions(todayRes.data.data);
       }
     } catch (err) {
+      if (requestId !== loadRequestIdRef.current) return;
       console.error('Failed to load sessions:', err);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestIdRef.current) setLoading(false);
     }
   };
 
@@ -140,6 +147,7 @@ export const AttendanceCalendar: React.FC<AttendanceCalendarProps> = ({
 
   useEffect(() => {
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedMentor, selectedGroup, currentDate, viewMode]);
 
   useEffect(() => {

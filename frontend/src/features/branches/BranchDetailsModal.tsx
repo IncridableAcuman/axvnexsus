@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -45,6 +45,13 @@ import {
 import { useI18n } from '@/shared/i18n';
 import type { BranchDto, BranchRoomDto, CreateRoomRequest, UpdateRoomRequest } from '@/types';
 
+const extractErrorMessage = (err: unknown, fallback: string): string => {
+  const apiMessage = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+  if (apiMessage) return apiMessage;
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+};
+
 interface BranchDetailsModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -74,6 +81,21 @@ export const BranchDetailsModal: React.FC<BranchDetailsModalProps> = ({
   const [roomCapacity, setRoomCapacity] = useState(16);
   const [roomStatus, setRoomStatus] = useState('ACTIVE');
   const [roomError, setRoomError] = useState<string | null>(null);
+  const [roomActionError, setRoomActionError] = useState<string | null>(null);
+
+  // Reset per-branch UI state whenever another branch is opened (or the modal is reopened)
+  const branchId = branch?.id;
+  useEffect(() => {
+    if (!isOpen) return;
+    setActiveTab('overview');
+    setGroupSearch('');
+    setGradeFilter('ALL');
+    setStatusFilter('ALL');
+    setIsRoomDialogOpen(false);
+    setEditingRoom(null);
+    setRoomError(null);
+    setRoomActionError(null);
+  }, [branchId, isOpen]);
 
   // Queries
   const { data: stats, isLoading: statsLoading } = useBranchStatistics(branch?.id);
@@ -125,13 +147,16 @@ export const BranchDetailsModal: React.FC<BranchDetailsModalProps> = ({
     setIsRoomDialogOpen(true);
   };
 
+  const isRoomSaving = createRoomMutation.isPending || updateRoomMutation.isPending;
+
   const handleSaveRoom = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isRoomSaving) return;
     if (!roomName.trim()) {
       setRoomError('Xona nomi kiritilishi shart');
       return;
     }
-    if (roomCapacity < 1) {
+    if (!Number.isFinite(roomCapacity) || roomCapacity < 1) {
       setRoomError('Sig‘im kamida 1 o‘rin bo‘lishi kerak');
       return;
     }
@@ -164,8 +189,7 @@ export const BranchDetailsModal: React.FC<BranchDetailsModalProps> = ({
       }
       setIsRoomDialogOpen(false);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Xatolik yuz berdi';
-      setRoomError(msg);
+      setRoomError(extractErrorMessage(err, 'Xatolik yuz berdi'));
     }
   };
 
@@ -175,13 +199,14 @@ export const BranchDetailsModal: React.FC<BranchDetailsModalProps> = ({
     );
     if (!confirmed) return;
 
+    setRoomActionError(null);
     try {
       await deleteRoomMutation.mutateAsync({
         branchId: branch.id,
         roomId: room.id,
       });
     } catch (err) {
-      console.error('Failed to delete room:', err);
+      setRoomActionError(extractErrorMessage(err, 'Xonani o‘chirishda xatolik yuz berdi'));
     }
   };
 
@@ -190,7 +215,7 @@ export const BranchDetailsModal: React.FC<BranchDetailsModalProps> = ({
 
   return (
     <>
-      <Dialog open={isOpen} onOpenChange={onClose}>
+      <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
         <DialogContent className="max-w-5xl max-h-[90vh] overflow-y-auto bg-card text-card-foreground border border-border shadow-2xl">
           <DialogHeader>
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
@@ -425,6 +450,7 @@ export const BranchDetailsModal: React.FC<BranchDetailsModalProps> = ({
                   <Search className="w-4 h-4 absolute left-3 top-2.5 text-muted-foreground" />
                   <Input
                     placeholder={t('branches.groupsTable.searchPlaceholder', 'Guruh kodi yoki fan bo‘yicha...')}
+                    aria-label={t('branches.groupsTable.searchPlaceholder', 'Guruh kodi yoki fan bo‘yicha...')}
                     value={groupSearch}
                     onChange={(e) => setGroupSearch(e.target.value)}
                     className="pl-9 h-9 text-xs"
@@ -434,6 +460,7 @@ export const BranchDetailsModal: React.FC<BranchDetailsModalProps> = ({
                   <select
                     value={gradeFilter}
                     onChange={(e) => setGradeFilter(e.target.value)}
+                    aria-label={t('branches.groupsTable.grade', 'Sinf')}
                     className="h-9 px-2.5 text-xs rounded-md border border-border bg-card text-foreground"
                   >
                     <option value="ALL">Barcha sinflar</option>
@@ -445,6 +472,7 @@ export const BranchDetailsModal: React.FC<BranchDetailsModalProps> = ({
                   <select
                     value={statusFilter}
                     onChange={(e) => setStatusFilter(e.target.value)}
+                    aria-label={t('branches.groupsTable.status', 'Holat')}
                     className="h-9 px-2.5 text-xs rounded-md border border-border bg-card text-foreground"
                   >
                     <option value="ALL">Barcha holatlar</option>
@@ -604,6 +632,16 @@ export const BranchDetailsModal: React.FC<BranchDetailsModalProps> = ({
                 </Button>
               </div>
 
+              {roomActionError && (
+                <div
+                  role="alert"
+                  className="p-3 text-xs rounded-md bg-destructive/15 text-destructive border border-destructive/30 flex items-center gap-2"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{roomActionError}</span>
+                </div>
+              )}
+
               {roomsLoading ? (
                 <div className="text-center py-10 text-sm text-muted-foreground">
                   Laboratoriyalar yuklanmoqda...
@@ -672,6 +710,8 @@ export const BranchDetailsModal: React.FC<BranchDetailsModalProps> = ({
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => handleOpenEditRoom(r)}
+                                aria-label={`${r.name}: ${t('common.edit', 'Tahrirlash')}`}
+                                title={t('common.edit', 'Tahrirlash')}
                                 className="h-7 w-7 p-0"
                               >
                                 <Edit2 className="w-3.5 h-3.5 text-muted-foreground" />
@@ -680,6 +720,9 @@ export const BranchDetailsModal: React.FC<BranchDetailsModalProps> = ({
                                 variant="ghost"
                                 size="sm"
                                 onClick={() => handleDeleteRoom(r)}
+                                disabled={deleteRoomMutation.isPending}
+                                aria-label={`${r.name}: ${t('common.delete', 'O‘chirish')}`}
+                                title={t('common.delete', 'O‘chirish')}
                                 className="h-7 w-7 p-0 text-destructive hover:bg-destructive/10"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -745,7 +788,7 @@ export const BranchDetailsModal: React.FC<BranchDetailsModalProps> = ({
 
       {/* Classroom Create/Edit Dialog */}
       <Dialog open={isRoomDialogOpen} onOpenChange={setIsRoomDialogOpen}>
-        <DialogContent className="max-w-md bg-card text-card-foreground border-border">
+        <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto bg-card text-card-foreground border-border">
           <DialogHeader>
             <DialogTitle>
               {editingRoom ? 'Xonani tahrirlash' : 'Yangi xona / laboratoriya qo‘shish'}
@@ -757,7 +800,7 @@ export const BranchDetailsModal: React.FC<BranchDetailsModalProps> = ({
 
           <form onSubmit={handleSaveRoom} className="space-y-4">
             {roomError && (
-              <div className="p-3 text-xs rounded-md bg-destructive/15 text-destructive border border-destructive/30 flex items-center gap-2">
+              <div role="alert" className="p-3 text-xs rounded-md bg-destructive/15 text-destructive border border-destructive/30 flex items-center gap-2">
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{roomError}</span>
               </div>
@@ -824,11 +867,8 @@ export const BranchDetailsModal: React.FC<BranchDetailsModalProps> = ({
               >
                 Bekor qilish
               </Button>
-              <Button
-                type="submit"
-                disabled={createRoomMutation.isPending || updateRoomMutation.isPending}
-              >
-                Saqlash
+              <Button type="submit" disabled={isRoomSaving}>
+                {isRoomSaving ? t('common.saving', 'Saqlanmoqda...') : t('common.save', 'Saqlash')}
               </Button>
             </div>
           </form>

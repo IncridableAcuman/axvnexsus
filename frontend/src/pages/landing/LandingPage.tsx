@@ -60,18 +60,19 @@ export const LandingPage: React.FC = () => {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
 
-  // Close mobile menu on Escape key press
+  // Close mobile menu / image lightbox on Escape key press
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setIsMobileMenuOpen(false);
+        setSelectedImage(null);
       }
     };
-    if (isMobileMenuOpen) {
+    if (isMobileMenuOpen || selectedImage) {
       window.addEventListener('keydown', handleKeyDown);
     }
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isMobileMenuOpen]);
+  }, [isMobileMenuOpen, selectedImage]);
 
   const infographics = [
     {
@@ -952,7 +953,16 @@ export const LandingPage: React.FC = () => {
               {infographics.map((item) => (
                 <div
                   key={item.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${item.title} — ${t('landing.infographics.zoomText')}`}
                   onClick={() => setSelectedImage(item.src)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedImage(item.src);
+                    }
+                  }}
                   className="glass-card shimmer-container rounded-3xl overflow-hidden group cursor-pointer flex flex-col border border-[var(--border-default)] hover:border-[var(--brand-primary)]/50 hover:shadow-2xl transition-all duration-300"
                 >
                   <div className="relative aspect-[16/10] overflow-hidden bg-slate-950">
@@ -1199,6 +1209,9 @@ export const LandingPage: React.FC = () => {
       ======================================================== */}
       {selectedImage && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={t('landing.infographics.modalAlt')}
           className="fixed inset-0 z-50 bg-black/85 backdrop-blur-xl flex items-center justify-center p-4 sm:p-8 animate-scale-in"
           onClick={() => setSelectedImage(null)}
         >

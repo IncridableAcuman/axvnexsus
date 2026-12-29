@@ -75,9 +75,13 @@ public class AnalyticsService {
     // 1. Shaxsiy o'quvchi ko'rsatkichlari (Individual Student Progress)
     public IndividualStudentAnalyticsDto getIndividualStudentAnalytics(Long studentId, LocalDate from, LocalDate to, User requester) {
         authorizationService.validateStudentAccess(studentId, requester);
+        return computeIndividualStudentAnalytics(studentId, from, to);
+    }
 
+    /** O'quvchi ko'rsatkichlarini hisoblash (avtorizatsiyasiz) — faqat allaqachon avtorizatsiyalangan agregatsiyalar uchun. */
+    private IndividualStudentAnalyticsDto computeIndividualStudentAnalytics(Long studentId, LocalDate from, LocalDate to) {
         Student student = studentRepository.findById(studentId)
-                .orElseThrow(() -> new IllegalArgumentException("O'quvchi topilmadi: " + studentId));
+                .orElseThrow(() -> new uz.axm.nexus.shared.application.ResourceNotFoundException("O'quvchi topilmadi: " + studentId));
 
         LocalDate startDate = (from != null) ? from : LocalDate.now().minusMonths(3);
         LocalDate endDate = (to != null) ? to : LocalDate.now();
@@ -231,9 +235,16 @@ public class AnalyticsService {
     // 2. Guruh natijalari va ko'rsatkichlari (Group Performance)
     public GroupAnalyticsDto getGroupAnalytics(Long groupId, LocalDate from, LocalDate to, User requester) {
         authorizationService.validateGroupAccess(groupId, requester);
+        return computeGroupAnalytics(groupId, from, to);
+    }
 
+    /**
+     * Guruh ko'rsatkichlarini hisoblash (avtorizatsiyasiz). Faqat chaqiruvchi yuqori darajada (masalan, butun tizim,
+     * fan yoki mentor hisoboti uchun) allaqachon avtorizatsiyadan o'tgan ichki agregatsiyalarda ishlatiladi.
+     */
+    private GroupAnalyticsDto computeGroupAnalytics(Long groupId, LocalDate from, LocalDate to) {
         StudyGroup group = studyGroupRepository.findById(groupId)
-                .orElseThrow(() -> new IllegalArgumentException("Guruh topilmadi: " + groupId));
+                .orElseThrow(() -> new uz.axm.nexus.shared.application.ResourceNotFoundException("Guruh topilmadi: " + groupId));
 
         LocalDate startDate = (from != null) ? from : LocalDate.now().minusMonths(3);
         LocalDate endDate = (to != null) ? to : LocalDate.now();
@@ -268,7 +279,7 @@ public class AnalyticsService {
         double totalAssignmentCompSum = 0.0;
 
         for (Student s : students) {
-            IndividualStudentAnalyticsDto sAnalytics = getIndividualStudentAnalytics(s.getId(), startDate, endDate, requester);
+            IndividualStudentAnalyticsDto sAnalytics = computeIndividualStudentAnalytics(s.getId(), startDate, endDate);
             totalAttendanceSum += sAnalytics.getAttendanceRate();
             totalScoreSum += sAnalytics.getOverallAverageScore();
             totalAssignmentCompSum += sAnalytics.getAssignmentCompletionRate();
@@ -323,7 +334,7 @@ public class AnalyticsService {
     // 3. Test natijalari tahlili (Assessment Results)
     public AssessmentAnalyticsDto getAssessmentAnalytics(Long assessmentId, User requester) {
         Assessment assessment = assessmentRepository.findById(assessmentId)
-                .orElseThrow(() -> new IllegalArgumentException("Test topilmadi: " + assessmentId));
+                .orElseThrow(() -> new uz.axm.nexus.shared.application.ResourceNotFoundException("Test topilmadi: " + assessmentId));
 
         if (assessment.getGroupId() != null) {
             authorizationService.validateGroupAccess(assessment.getGroupId(), requester);
@@ -402,7 +413,7 @@ public class AnalyticsService {
         authorizationService.validateMentorAccess(mentorId, requester);
 
         Mentor mentor = mentorRepository.findById(mentorId)
-                .orElseThrow(() -> new IllegalArgumentException("Mentor topilmadi: " + mentorId));
+                .orElseThrow(() -> new uz.axm.nexus.shared.application.ResourceNotFoundException("Mentor topilmadi: " + mentorId));
 
         LocalDate startDate = (from != null) ? from : LocalDate.now().minusMonths(3);
         LocalDate endDate = (to != null) ? to : LocalDate.now();
@@ -441,7 +452,7 @@ public class AnalyticsService {
         double sumAtt = 0.0;
         double sumScore = 0.0;
         for (StudyGroup g : groups) {
-            GroupAnalyticsDto ga = getGroupAnalytics(g.getId(), startDate, endDate, requester);
+            GroupAnalyticsDto ga = computeGroupAnalytics(g.getId(), startDate, endDate);
             sumAtt += ga.getAverageAttendanceRate();
             sumScore += ga.getAverageAssessmentScore();
         }
@@ -493,7 +504,7 @@ public class AnalyticsService {
                 List<Student> students = studentRepository.findByGroupId(g.getId());
                 totalStudents += students.size();
 
-                GroupAnalyticsDto ga = getGroupAnalytics(g.getId(), startDate, endDate, null);
+                GroupAnalyticsDto ga = computeGroupAnalytics(g.getId(), startDate, endDate);
                 sumAtt += ga.getAverageAttendanceRate();
                 sumScore += ga.getAverageAssessmentScore();
                 totalLessons += ga.getTotalLessonsConducted();
@@ -554,7 +565,7 @@ public class AnalyticsService {
         int totalAssessments = (int) assessmentRepository.count();
 
         for (StudyGroup g : groups) {
-            GroupAnalyticsDto ga = getGroupAnalytics(g.getId(), startDate, endDate, requester);
+            GroupAnalyticsDto ga = computeGroupAnalytics(g.getId(), startDate, endDate);
             sumAtt += ga.getAverageAttendanceRate();
             sumScore += ga.getAverageAssessmentScore();
             sumAssign += ga.getAverageAssignmentCompletionRate();
@@ -609,7 +620,7 @@ public class AnalyticsService {
         int totalLessons = 0;
 
         for (StudyGroup g : groups) {
-            GroupAnalyticsDto ga = getGroupAnalytics(g.getId(), startDate, endDate, requester);
+            GroupAnalyticsDto ga = computeGroupAnalytics(g.getId(), startDate, endDate);
             sumAtt += ga.getAverageAttendanceRate();
             sumScore += ga.getAverageAssessmentScore();
             totalLessons += ga.getTotalLessonsConducted();
@@ -715,7 +726,7 @@ public class AnalyticsService {
         List<GroupComparisonDto> comparisons = new ArrayList<>();
         double sumScore = 0.0;
         for (StudyGroup g : groups) {
-            GroupAnalyticsDto ga = getGroupAnalytics(g.getId(), startDate, endDate, requester);
+            GroupAnalyticsDto ga = computeGroupAnalytics(g.getId(), startDate, endDate);
             sumScore += ga.getAverageAssessmentScore();
             comparisons.add(GroupComparisonDto.builder()
                     .groupId(g.getId())
@@ -893,7 +904,7 @@ public class AnalyticsService {
         double codingRate = 0.0;
         int evalCount = 0;
         for (StudyGroup g : assignedGroups) {
-            GroupAnalyticsDto ga = getGroupAnalytics(g.getId(), startDate, endDate, requester);
+            GroupAnalyticsDto ga = computeGroupAnalytics(g.getId(), startDate, endDate);
             theoryRate += ga.getAverageAssessmentScore();
             codingRate += ga.getAverageAssignmentCompletionRate();
             evalCount++;

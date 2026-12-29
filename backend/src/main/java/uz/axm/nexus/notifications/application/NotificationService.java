@@ -18,6 +18,7 @@ import uz.axm.nexus.users.infrastructure.UserRepository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 
 @Service
@@ -216,9 +217,11 @@ public class NotificationService {
         if (request.getSpecificUserIds() != null && !request.getSpecificUserIds().isEmpty()) {
             targets = userRepository.findAllById(request.getSpecificUserIds());
         } else if (request.getTargetRole() != null && !request.getTargetRole().isBlank()) {
+            Set<String> wantedRoles = expandTargetRoles(request.getTargetRole());
             targets = userRepository.findAll().stream()
-                    .filter(u -> u.getRoles().stream().anyMatch(r -> r.getName().equalsIgnoreCase(request.getTargetRole()))
-                            || request.getTargetRole().equalsIgnoreCase(u.getRole()))
+                    .filter(u -> wantedRoles.contains(normalizeRoleName(u.getRole()))
+                            || (u.getRoles() != null && u.getRoles().stream()
+                            .anyMatch(r -> wantedRoles.contains(normalizeRoleName(r.getName())))))
                     .toList();
         } else {
             targets = userRepository.findAll();
@@ -242,6 +245,24 @@ public class NotificationService {
         }
         log.info("Ommaviy e'lon {} ta foydalanuvchiga muvaffaqiyatli yetkazildi", count);
         return count;
+    }
+
+    /** "ROLE_" prefiksini olib tashlab, katta harflarga keltiradi (ROLE_STUDENT -> STUDENT). */
+    static String normalizeRoleName(String role) {
+        if (role == null) {
+            return "";
+        }
+        String clean = role.trim().toUpperCase();
+        return clean.startsWith("ROLE_") ? clean.substring(5) : clean;
+    }
+
+    /** MENTOR maqsadi ENGLISH_MENTOR larni ham qamrab oladi (ikkalasi ham tizimda mentor hisoblanadi). */
+    static Set<String> expandTargetRoles(String targetRole) {
+        String normalized = normalizeRoleName(targetRole);
+        if ("MENTOR".equals(normalized)) {
+            return Set.of("MENTOR", "ENGLISH_MENTOR");
+        }
+        return Set.of(normalized);
     }
 
     // =========================================================================

@@ -12,6 +12,26 @@ import { Badge } from '@/components/ui/badge';
 import { useAuth } from './AuthContext';
 import { useTranslation } from '@/shared/i18n';
 
+/** Backend returns bare role names (e.g. "ADMIN"), older tokens use "ROLE_ADMIN"; normalise both. */
+const normalizeRole = (role: string) => {
+  const upper = (role || '').trim().toUpperCase();
+  return upper.startsWith('ROLE_') ? upper.substring(5) : upper;
+};
+
+// Highest-privilege role first: the badge shows the most significant role the user holds.
+const ROLE_PRIORITY = [
+  'SUPER_ADMIN',
+  'ADMIN',
+  'PROGRAM_ADMIN',
+  'REGIONAL_COORDINATOR',
+  'COORDINATOR',
+  'CONTENT_MANAGER',
+  'MENTOR',
+  'ENGLISH_MENTOR',
+  'OBSERVER',
+  'STUDENT',
+];
+
 export const UserProfileModal: React.FC = () => {
   const { user, isProfileModalOpen, closeProfileModal, logout } = useAuth();
   const { t } = useTranslation();
@@ -23,24 +43,21 @@ export const UserProfileModal: React.FC = () => {
     logout();
   };
 
-  const getRoleBadgeVariant = (roles: string[]) => {
-    if (roles.includes('ROLE_ADMIN') || roles.includes('ROLE_SUPER_ADMIN')) return 'destructive';
-    if (roles.includes('ROLE_MENTOR')) return 'default';
-    if (roles.includes('ROLE_ENGLISH_MENTOR')) return 'secondary';
+  const normalizedRoles = (user.roles ?? []).map(normalizeRole);
+  const primaryRole = ROLE_PRIORITY.find((r) => normalizedRoles.includes(r)) ?? 'STUDENT';
+
+  const getRoleBadgeVariant = (role: string) => {
+    if (role === 'ADMIN' || role === 'SUPER_ADMIN' || role === 'PROGRAM_ADMIN') return 'destructive';
+    if (role === 'MENTOR') return 'default';
+    if (role === 'ENGLISH_MENTOR') return 'secondary';
     return 'outline';
   };
 
-  const getRoleLabel = (roles: string[]) => {
-    if (roles.includes('ROLE_SUPER_ADMIN')) return t('roles.ROLE_SUPER_ADMIN');
-    if (roles.includes('ROLE_ADMIN')) return t('roles.ROLE_ADMIN');
-    if (roles.includes('ROLE_MENTOR')) return t('roles.ROLE_MENTOR');
-    if (roles.includes('ROLE_ENGLISH_MENTOR')) return t('roles.ROLE_ENGLISH_MENTOR');
-    return t('roles.ROLE_STUDENT');
-  };
+  const getRoleLabel = (role: string) => t(`roles.ROLE_${role}`, role);
 
   const getInitials = (name: string) => {
-    if (!name) return 'U';
-    const parts = name.trim().split(' ');
+    if (!name || !name.trim()) return 'U';
+    const parts = name.trim().split(/\s+/);
     if (parts.length >= 2) {
       return (parts[0][0] + parts[1][0]).toUpperCase();
     }
@@ -49,7 +66,7 @@ export const UserProfileModal: React.FC = () => {
 
   return (
     <Dialog open={isProfileModalOpen} onOpenChange={(open) => !open && closeProfileModal()}>
-      <DialogContent className="sm:max-w-sm border-0 rounded-3xl shadow-2xl bg-card text-card-foreground p-6 sm:p-7">
+      <DialogContent className="sm:max-w-sm max-h-[90vh] overflow-y-auto border-0 rounded-3xl shadow-2xl bg-card text-card-foreground p-6 sm:p-7">
         <DialogHeader className="space-y-1 text-left">
           <DialogTitle className="text-base sm:text-lg font-bold text-foreground">
             {t('auth.profileModalTitle')}
@@ -67,11 +84,11 @@ export const UserProfileModal: React.FC = () => {
             </div>
             <div className="min-w-0 flex-1 space-y-1">
               <h3 className="text-sm font-bold text-foreground truncate">
-                {user.fullName}
+                {user.fullName || user.username}
               </h3>
               <div className="flex items-center gap-1.5">
-                <Badge variant={getRoleBadgeVariant(user.roles)} className="border-0 rounded-full text-[10px] font-semibold">
-                  {getRoleLabel(user.roles)}
+                <Badge variant={getRoleBadgeVariant(primaryRole)} className="border-0 rounded-full text-[10px] font-semibold">
+                  {getRoleLabel(primaryRole)}
                 </Badge>
               </div>
             </div>

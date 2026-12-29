@@ -15,6 +15,14 @@ import { attendanceApi, timeSlotApi } from '@/api';
 import { queryClient } from '@/app/providers/QueryProvider';
 import type { StudyGroup, Mentor, TimeSlot } from '@/types';
 
+// Today's date as YYYY-MM-DD in the user's local timezone. toISOString() uses
+// UTC, which yields "yesterday" in the early morning for UTC+ timezones.
+const getLocalDateString = () => {
+  const d = new Date();
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 interface CreateLessonModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -35,7 +43,7 @@ export const CreateLessonModal: React.FC<CreateLessonModalProps> = ({
   const [subject, setSubject] = useState(() => groups[0]?.subject || 'Web Full-Stack Development');
   const [topic, setTopic] = useState('');
   const [roomNumber, setRoomNumber] = useState(() => groups[0]?.room || 'Xona 101');
-  const [lessonDate, setLessonDate] = useState(() => new Date().toISOString().split('T')[0]);
+  const [lessonDate, setLessonDate] = useState(getLocalDateString);
   const [startTimeStr, setStartTimeStr] = useState('14:00');
   const [endTimeStr, setEndTimeStr] = useState('15:20');
 
@@ -63,6 +71,11 @@ export const CreateLessonModal: React.FC<CreateLessonModalProps> = ({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Do not show a stale error from a previous attempt when the modal reopens.
+  React.useEffect(() => {
+    if (isOpen) setError(null);
+  }, [isOpen]);
 
   // Sync state when groups or mentors become available
   React.useEffect(() => {
@@ -110,6 +123,7 @@ export const CreateLessonModal: React.FC<CreateLessonModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     if (!groupId || !mentorId || !subject.trim() || !lessonDate) {
       setError("Barcha majburiy maydonlarni to'ldiring");
       return;
@@ -158,7 +172,7 @@ export const CreateLessonModal: React.FC<CreateLessonModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-xl p-0 overflow-hidden bg-card text-card-foreground border-0 rounded-3xl shadow-2xl">
+      <DialogContent className="max-w-xl max-h-[92vh] overflow-y-auto p-0 bg-card text-card-foreground border-0 rounded-3xl shadow-2xl">
         <DialogHeader className="p-6 pb-4 border-b border-border/15 bg-muted/20">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
@@ -177,7 +191,7 @@ export const CreateLessonModal: React.FC<CreateLessonModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {error && (
-            <div className="p-3 text-xs rounded-xl bg-destructive/10 text-destructive flex items-start gap-2">
+            <div role="alert" className="p-3 text-xs rounded-xl bg-destructive/10 text-destructive flex items-start gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
               <div>
                 <span className="font-bold">Rejalashtirish xatosi: </span>
@@ -189,11 +203,12 @@ export const CreateLessonModal: React.FC<CreateLessonModalProps> = ({
           {/* Group and Mentor selection */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
+              <Label htmlFor="lesson-group" className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
                 <Users className="w-3.5 h-3.5 text-muted-foreground" />
                 O‘quv Guruhi *
               </Label>
               <select
+                id="lesson-group"
                 value={groupId || ''}
                 onChange={(e) => handleGroupSelect(Number(e.target.value))}
                 aria-label="O'quv Guruhi"
@@ -212,11 +227,12 @@ export const CreateLessonModal: React.FC<CreateLessonModalProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
+              <Label htmlFor="lesson-mentor" className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
                 <User className="w-3.5 h-3.5 text-muted-foreground" />
                 Mas‘ul Mentor *
               </Label>
               <select
+                id="lesson-mentor"
                 value={mentorId || ''}
                 onChange={(e) => setMentorId(Number(e.target.value))}
                 aria-label="Mas'ul Mentor"
@@ -237,11 +253,12 @@ export const CreateLessonModal: React.FC<CreateLessonModalProps> = ({
 
           {/* Subject and Topic */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
+            <Label htmlFor="lesson-subject" className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
               <BookOpen className="w-3.5 h-3.5 text-muted-foreground" />
               Fan / Yo‘nalish nomi *
             </Label>
             <Input
+              id="lesson-subject"
               value={subject}
               onChange={(e) => setSubject(e.target.value)}
               placeholder="Masalan: Web Full-Stack Development"
@@ -251,10 +268,11 @@ export const CreateLessonModal: React.FC<CreateLessonModalProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-foreground">
+            <Label htmlFor="lesson-topic" className="text-xs font-semibold text-foreground">
               Dars mavzusi (Ixtiyoriy)
             </Label>
             <Input
+              id="lesson-topic"
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
               placeholder="Masalan: React Hooks va State management"
@@ -264,12 +282,13 @@ export const CreateLessonModal: React.FC<CreateLessonModalProps> = ({
 
           {/* Time Slot Selector */}
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
+            <Label htmlFor="lesson-time-slot" className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
               <Clock className="w-3.5 h-3.5 text-primary" />
               Dars vaqti oralig‘i (Time Slot)
             </Label>
             <select
               aria-label="Dars vaqtini tanlang"
+              id="lesson-time-slot"
               value={selectedSlotId}
               onChange={(e) => {
                 const val = e.target.value;
@@ -296,12 +315,13 @@ export const CreateLessonModal: React.FC<CreateLessonModalProps> = ({
           {/* Date, Time and Room */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
+              <Label htmlFor="lesson-date" className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
                 <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
                 Sana *
               </Label>
               <Input
                 type="date"
+                id="lesson-date"
                 value={lessonDate}
                 onChange={(e) => setLessonDate(e.target.value)}
                 className="h-9 text-xs bg-muted/30 border-0 rounded-xl focus-visible:ring-1"
@@ -310,12 +330,13 @@ export const CreateLessonModal: React.FC<CreateLessonModalProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
+              <Label htmlFor="lesson-start-time" className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
                 <Clock className="w-3.5 h-3.5 text-muted-foreground" />
                 Boshlanish *
               </Label>
               <Input
                 type="time"
+                id="lesson-start-time"
                 value={startTimeStr}
                 onChange={(e) => {
                   setStartTimeStr(e.target.value);
@@ -327,12 +348,13 @@ export const CreateLessonModal: React.FC<CreateLessonModalProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
+              <Label htmlFor="lesson-end-time" className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
                 <Clock className="w-3.5 h-3.5 text-muted-foreground" />
                 Tugash *
               </Label>
               <Input
                 type="time"
+                id="lesson-end-time"
                 value={endTimeStr}
                 onChange={(e) => {
                   setEndTimeStr(e.target.value);
@@ -345,11 +367,12 @@ export const CreateLessonModal: React.FC<CreateLessonModalProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
+            <Label htmlFor="lesson-room" className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
               <MapPin className="w-3.5 h-3.5 text-muted-foreground" />
               O‘quv xonasi
             </Label>
             <Input
+              id="lesson-room"
               value={roomNumber}
               onChange={(e) => setRoomNumber(e.target.value)}
               placeholder="Masalan: Lab-101 yoki Auditorium A"

@@ -967,6 +967,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({ onNavigateTab })
             <Input
               type="text"
               placeholder="Masalan: Python, React, Kiberxavfsizlik, Django, Unity, SQL..."
+              aria-label="Texnologiya yoki ko‘nikma bo‘yicha qidirish"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-10 pr-10 h-11 bg-muted/40 hover:bg-muted/60 focus:bg-background border-0 rounded-xl focus-visible:ring-2 focus-visible:ring-primary/40 text-sm shadow-none transition-colors"
@@ -977,6 +978,7 @@ export const CurriculumView: React.FC<CurriculumViewProps> = ({ onNavigateTab })
                 onClick={() => setSearchQuery('')}
                 className="absolute right-3.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full transition-colors cursor-pointer"
                 title="Tozalash"
+                aria-label="Qidiruvni tozalash"
               >
                 <X className="w-4 h-4" />
               </button>

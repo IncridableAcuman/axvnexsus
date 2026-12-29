@@ -39,6 +39,8 @@ app:
     email-verification-queue: axm.nexus.email.verification.queue
     email-verification-routing-key: axm.nexus.email.verification.key
   ai:
+    # Testlarda hech qachon haqiqiy Groq/Gemini chaqirilmasin
+    active-provider: mock
     gemini:
       api-key: test-key
       model: gemini-2.5-flash

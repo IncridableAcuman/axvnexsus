@@ -5,13 +5,16 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import uz.axm.nexus.assignments.application.AssignmentService;
 import uz.axm.nexus.assignments.domain.Assignment;
 import uz.axm.nexus.assignments.domain.AssignmentSubmission;
+import uz.axm.nexus.mentors.domain.Mentor;
 import uz.axm.nexus.shared.application.ResourceOwnershipService;
 import uz.axm.nexus.shared.infrastructure.CurrentUserHelper;
+import uz.axm.nexus.shared.presentation.PayloadValues;
 
 import java.util.List;
 import java.util.Map;
@@ -61,14 +64,14 @@ public class AssignmentController {
         if (currentUserHelper.isStudent()) {
             targetStudentId = resourceOwnershipService.requireCurrentStudent().getId();
         } else if (payload.containsKey("studentId") && payload.get("studentId") != null) {
-            targetStudentId = ((Number) payload.get("studentId")).longValue();
+            targetStudentId = PayloadValues.requiredLong(payload, "studentId");
             resourceOwnershipService.verifyStudentAccess(targetStudentId);
         } else {
             targetStudentId = resourceOwnershipService.requireCurrentStudent().getId();
         }
 
-        String text = (String) payload.get("submissionText");
-        String fileUrl = (String) payload.get("fileUrl");
+        String text = PayloadValues.optionalString(payload, "submissionText");
+        String fileUrl = PayloadValues.optionalString(payload, "fileUrl");
         return ResponseEntity.ok(assignmentService.submitAssignment(id, targetStudentId, text, fileUrl));
     }
 
@@ -87,10 +90,23 @@ public class AssignmentController {
             @PathVariable Long submissionId,
             @RequestBody Map<String, Object> payload
     ) {
-        Long mentorId = ((Number) payload.get("mentorId")).longValue();
-        Integer score = ((Number) payload.get("score")).intValue();
-        String feedback = (String) payload.get("feedback");
+        Integer score = PayloadValues.requiredInt(payload, "score");
+        String feedback = PayloadValues.optionalString(payload, "feedback");
+
+        // Baholovchi har doim autentifikatsiyadan o'tgan foydalanuvchidan aniqlanadi (body dagi mentorId e'tiborga olinmaydi)
+        Long mentorId = resolveGraderMentorId(submissionId);
         return ResponseEntity.ok(assignmentService.gradeSubmission(submissionId, mentorId, score, feedback));
+    }
+
+    private Long resolveGraderMentorId(Long submissionId) {
+        AssignmentSubmission submission = assignmentService.getSubmissionById(submissionId);
+        if (currentUserHelper.isAdmin()) {
+            return resourceOwnershipService.getCurrentMentor().map(Mentor::getId).orElse(null);
+        }
+        Mentor mentor = resourceOwnershipService.getCurrentMentor()
+                .orElseThrow(() -> new AccessDeniedException("Baholash uchun mentor profili topilmadi."));
+        resourceOwnershipService.verifyStudentAccess(submission.getStudentId());
+        return mentor.getId();
     }
 
     @GetMapping("/{id}/submissions")

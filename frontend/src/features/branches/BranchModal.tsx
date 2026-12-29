@@ -22,6 +22,13 @@ interface BranchModalProps {
   onSuccess?: () => void;
 }
 
+const extractErrorMessage = (err: unknown, fallback: string): string => {
+  const apiMessage = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+  if (apiMessage) return apiMessage;
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+};
+
 const REGIONS = [
   'Xorazm viloyati',
   'Toshkent shahri',
@@ -86,8 +93,11 @@ export const BranchModal: React.FC<BranchModalProps> = ({
     setError(null);
   }, [branch, isOpen]);
 
+  const isPending = createMutation.isPending || updateMutation.isPending;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isPending) return;
     if (!name.trim()) {
       setError(t('branches.validation.nameRequired', 'Filial nomi kiritilishi shart'));
       return;
@@ -139,15 +149,12 @@ export const BranchModal: React.FC<BranchModalProps> = ({
       onSuccess?.();
       onClose();
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Xatolik yuz berdi';
-      setError(msg);
+      setError(extractErrorMessage(err, 'Xatolik yuz berdi'));
     }
   };
 
-  const isPending = createMutation.isPending || updateMutation.isPending;
-
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && !isPending && onClose()}>
       <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto bg-card text-card-foreground border-border shadow-2xl">
         <DialogHeader>
           <div className="flex items-center gap-2">
@@ -156,7 +163,7 @@ export const BranchModal: React.FC<BranchModalProps> = ({
             </div>
             <div>
               <DialogTitle className="text-foreground">
-                {isEditing ? 'Filialni tahrirlash' : 'Yangi filial yaratish'}
+                {isEditing ? t('branches.editBranch', 'Filialni tahrirlash') : 'Yangi filial yaratish'}
               </DialogTitle>
               <DialogDescription className="text-muted-foreground text-xs mt-0.5">
                 {isEditing
@@ -168,7 +175,7 @@ export const BranchModal: React.FC<BranchModalProps> = ({
         </DialogHeader>
 
         {error && (
-          <div className="flex items-center gap-2 p-3 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg">
+          <div role="alert" className="flex items-center gap-2 p-3 text-sm text-destructive bg-destructive/10 border border-destructive/20 rounded-lg">
             <AlertCircle className="w-4 h-4 flex-shrink-0" />
             <span>{error}</span>
           </div>
@@ -314,10 +321,14 @@ export const BranchModal: React.FC<BranchModalProps> = ({
 
           <DialogFooter className="pt-4">
             <Button type="button" variant="outline" onClick={onClose} disabled={isPending}>
-              Bekor qilish
+              {t('common.cancel', 'Bekor qilish')}
             </Button>
             <Button type="submit" disabled={isPending}>
-              {isPending ? 'Saqlanmoqda...' : isEditing ? 'Saqlash' : 'Filialni yaratish'}
+              {isPending
+                ? t('common.saving', 'Saqlanmoqda...')
+                : isEditing
+                ? t('common.save', 'Saqlash')
+                : 'Filialni yaratish'}
             </Button>
           </DialogFooter>
         </form>

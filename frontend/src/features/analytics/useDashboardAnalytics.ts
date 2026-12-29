@@ -114,7 +114,8 @@ export function useStudentDashboard(filters?: { from?: string; to?: string }) {
       enabled: Boolean(isAuthenticated && isStudent && userId),
       staleTime: 1000 * 60 * 2,
       retry: (failureCount, error: any) => {
-        if (error?.response?.status === 404 || error?.response?.status === 403) {
+        const status = error?.response?.status;
+        if (status === 404 || status === 403 || status === 401) {
           return false;
         }
         return failureCount < 2;

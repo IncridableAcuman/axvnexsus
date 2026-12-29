@@ -51,6 +51,7 @@
     quickSearchTooltip: 'Tezkor qidiruv (Ctrl+K)',
   },
   nav: {
+    accountMenu: 'Foydalanuvchi menyusi',
     openSidebar: 'Navigatsiya menyusini ochish',
     dashboard: 'Boshqaruv paneli',
     analytics: 'Ta’lim Analitikasi',
@@ -1206,6 +1207,12 @@
       ministry: 'Raqamli Texnologiyalar Vazirligi',
       center: 'Raqamli Ta’limni Rivojlantirish Markazi',
     },
+  },
+  health: {
+    checking: 'Tekshirilmoqda...',
+    offline: 'Lokal rejim',
+    offlineHint: 'Backend ulanishi kutilmoqda',
+    online: 'Backend: {status}',
   },
   errors: {
     ERR_RESOURCE_NOT_FOUND: 'So‘ralgan ma’lumot yoki resurs topilmadi.',

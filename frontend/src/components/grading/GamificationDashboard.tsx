@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Trophy,
   Flame,
@@ -102,7 +102,20 @@ export const GamificationDashboard: React.FC<GamificationDashboardProps> = ({ st
   const [awarding, setAwarding] = useState(false);
   const [usingFreeze, setUsingFreeze] = useState(false);
 
+  // `students` usually arrives after the first render; keep the award target pointing at a
+  // real student instead of the initial placeholder id 0 (which the <select> can't show).
+  useEffect(() => {
+    if (students.length > 0 && !students.some((s) => s.id === awardStudentId)) {
+      setAwardStudentId(students[0].id);
+    }
+  }, [students, awardStudentId]);
+
+  // Monotonic request id: switching period quickly must not let an older response win.
+  const loadRequestIdRef = useRef(0);
+
   const loadGamificationData = async () => {
+    const requestId = ++loadRequestIdRef.current;
+    const isStale = () => requestId !== loadRequestIdRef.current;
     try {
       setLoading(true);
 
@@ -121,6 +134,8 @@ export const GamificationDashboard: React.FC<GamificationDashboardProps> = ({ st
         profilePromise,
       ]);
 
+      if (isStale()) return;
+
       if (lbRes.status === 'fulfilled' && lbRes.value && lbRes.value.data && lbRes.value.data.length > 0) {
         setLeaderboard(lbRes.value.data);
       } else if (!auth?.isStudent && !auth) {
@@ -137,8 +152,11 @@ export const GamificationDashboard: React.FC<GamificationDashboardProps> = ({ st
         setGroupLeaderboard(grpRes.status === 'fulfilled' && grpRes.value?.data ? grpRes.value.data : []);
       }
 
-      if (profileRes.status === 'fulfilled' && profileRes.value && profileRes.value.data) {
-        const prof = profileRes.value.data;
+      // Use the profile from *this* response; the `studentProfile` state is still the previous one.
+      const freshProfile: StudentGamificationProfileDto | null =
+        profileRes.status === 'fulfilled' && profileRes.value?.data ? profileRes.value.data : null;
+      if (freshProfile) {
+        const prof = freshProfile;
         setStudentProfile(prof);
         if (prof.streakDetails) {
           setStudentStreak(prof.streakDetails);
@@ -151,10 +169,11 @@ export const GamificationDashboard: React.FC<GamificationDashboardProps> = ({ st
         setStudentStreak(streakRes.value.data);
       } else if (!auth?.isStudent && !auth) {
         setStudentStreak(getDefaultSampleStreak(activeStudentId || 1));
-      } else if (!studentProfile?.streakDetails) {
+      } else if (!freshProfile?.streakDetails) {
         setStudentStreak(null);
       }
     } catch {
+      if (isStale()) return;
       if (!auth?.isStudent && !auth) {
         setLeaderboard(getDefaultSampleLeaderboard());
         setGroupLeaderboard(getDefaultSampleGroupLeaderboard());
@@ -165,7 +184,7 @@ export const GamificationDashboard: React.FC<GamificationDashboardProps> = ({ st
         setStudentStreak(null);
       }
     } finally {
-      setLoading(false);
+      if (!isStale()) setLoading(false);
     }
   };
 
@@ -187,7 +206,9 @@ export const GamificationDashboard: React.FC<GamificationDashboardProps> = ({ st
 
   useEffect(() => {
     loadGamificationData();
-  }, [period, currentStudentId]);
+    // activeStudentId also covers the no-auth fallback to students[0] once students arrive.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [period, activeStudentId, auth?.isStudent]);
 
   const loadMetricsData = async () => {
     try {
@@ -243,6 +264,15 @@ export const GamificationDashboard: React.FC<GamificationDashboardProps> = ({ st
       toast.error('Izoh kiritilmadi', 'Ball berish sababi ko‘rsatilishi shart!');
       return;
     }
+    if (!students.some((s) => s.id === awardStudentId)) {
+      toast.error('O‘quvchi tanlanmagan', 'Ball berish uchun o‘quvchini tanlang.');
+      return;
+    }
+    if (!Number.isFinite(awardAmount) || awardAmount === 0) {
+      toast.error('Noto‘g‘ri miqdor', 'Ball miqdori 0 dan farqli son bo‘lishi kerak.');
+      return;
+    }
+    if (awarding) return;
 
     try {
       setAwarding(true);
@@ -1264,10 +1294,11 @@ export const GamificationDashboard: React.FC<GamificationDashboardProps> = ({ st
 
             <form onSubmit={handleAwardSubmit} className="space-y-4 pt-1">
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-foreground">
+                <Label htmlFor="award-student" className="text-xs font-bold text-foreground">
                   O‘quvchini tanlang
                 </Label>
                 <select
+                  id="award-student"
                   value={awardStudentId}
                   onChange={(e) => setAwardStudentId(Number(e.target.value))}
                   className="w-full p-3 bg-muted/60 dark:bg-muted/30 border-0 rounded-2xl text-xs sm:text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-amber-500 shadow-sm cursor-pointer"
@@ -1282,12 +1313,13 @@ export const GamificationDashboard: React.FC<GamificationDashboardProps> = ({ st
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-foreground">
+                  <Label htmlFor="award-amount" className="text-xs font-bold text-foreground">
                     Ball miqdori (XP)
                   </Label>
                   <Input
                     type="number"
                     required
+                    id="award-amount"
                     value={awardAmount}
                     onChange={(e) => setAwardAmount(Number(e.target.value))}
                     className="border-0 bg-muted/60 dark:bg-muted/30 rounded-2xl p-3 text-xs sm:text-sm font-bold text-foreground focus-visible:ring-2 focus-visible:ring-amber-500 shadow-sm h-11"
@@ -1295,10 +1327,11 @@ export const GamificationDashboard: React.FC<GamificationDashboardProps> = ({ st
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-foreground">
+                  <Label htmlFor="award-source" className="text-xs font-bold text-foreground">
                     Ball manbasi
                   </Label>
                   <select
+                    id="award-source"
                     value={awardSource}
                     onChange={(e) => setAwardSource(e.target.value)}
                     className="w-full p-3 bg-muted/60 dark:bg-muted/30 border-0 rounded-2xl text-xs sm:text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-amber-500 shadow-sm cursor-pointer h-11"
@@ -1320,12 +1353,13 @@ export const GamificationDashboard: React.FC<GamificationDashboardProps> = ({ st
               </div>
 
               <div className="space-y-1.5">
-                <Label className="text-xs font-bold text-foreground">
+                <Label htmlFor="award-reason" className="text-xs font-bold text-foreground">
                   Asoslovchi sabab (Majburiy) *
                 </Label>
                 <Textarea
                   rows={3}
                   required
+                  id="award-reason"
                   value={awardReason}
                   onChange={(e) => setAwardReason(e.target.value)}
                   placeholder="Masalan: JavaScript DOM manipulation amaliy mashg‘ulotida eng toza kod yozgani uchun"

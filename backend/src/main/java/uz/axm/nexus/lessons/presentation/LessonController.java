@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import uz.axm.nexus.lessons.application.LessonService;
+import uz.axm.nexus.shared.presentation.PayloadValues;
 import uz.axm.nexus.lessons.domain.Lesson;
 import uz.axm.nexus.lessons.domain.LessonRevision;
 import uz.axm.nexus.lessons.domain.StudentLessonProgress;
@@ -102,9 +103,9 @@ public class LessonController {
             @PathVariable Long id,
             @RequestBody(required = false) Map<String, Object> payload
     ) {
-        Long targetGroupId = payload != null && payload.containsKey("groupId") ? ((Number) payload.get("groupId")).longValue() : null;
-        Long targetMentorId = payload != null && payload.containsKey("mentorId") ? ((Number) payload.get("mentorId")).longValue() : null;
-        String newTitle = payload != null ? (String) payload.get("title") : null;
+        Long targetGroupId = PayloadValues.optionalLong(payload, "groupId");
+        Long targetMentorId = PayloadValues.optionalLong(payload, "mentorId");
+        String newTitle = PayloadValues.optionalString(payload, "title");
         return ResponseEntity.status(HttpStatus.CREATED).body(lessonService.cloneLesson(id, targetGroupId, targetMentorId, newTitle));
     }
 
@@ -129,10 +130,10 @@ public class LessonController {
             @PathVariable Long id,
             @RequestBody Map<String, Object> payload
     ) {
-        Long studentId = ((Number) payload.get("studentId")).longValue();
-        String status = (String) payload.get("status");
-        Integer score = payload.containsKey("score") ? ((Number) payload.get("score")).intValue() : null;
-        String feedback = (String) payload.get("feedback");
+        Long studentId = PayloadValues.requiredLong(payload, "studentId");
+        String status = PayloadValues.optionalString(payload, "status");
+        Integer score = PayloadValues.optionalInt(payload, "score");
+        String feedback = PayloadValues.optionalString(payload, "feedback");
         return ResponseEntity.ok(lessonService.recordStudentProgress(id, studentId, status, score, feedback));
     }
 

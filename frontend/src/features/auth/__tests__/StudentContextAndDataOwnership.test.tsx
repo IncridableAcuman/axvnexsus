@@ -7,7 +7,7 @@ import { AssessmentEngine } from '@/components/assessments/AssessmentEngine';
 import { GamificationDashboard } from '@/components/grading/GamificationDashboard';
 import { ToastProvider } from '@/shared/ui/toast/Toast';
 import { queryClient } from '@/app/providers/QueryProvider';
-import { studentApi, gradingApi, assessmentApi } from '@/api';
+import { studentApi, gradingApi } from '@/api';
 import type { AuthUser, Student, StudentGamificationProfileDto } from '@/types';
 
 vi.mock('@/api', () => ({

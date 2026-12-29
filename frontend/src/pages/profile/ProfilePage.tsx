@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   User,
   Mail,
@@ -53,7 +53,7 @@ export const ProfilePage: React.FC = () => {
   const [mentorProfile, setMentorProfile] = useState<MentorProfileDto | null>(null);
   const [isMentorModalOpen, setIsMentorModalOpen] = useState(false);
 
-  const loadMentorProfile = async () => {
+  const loadMentorProfile = useCallback(async () => {
     if (isPureStudent) return;
     try {
       const res = await mentorProfileApi.getMyProfile();
@@ -63,19 +63,17 @@ export const ProfilePage: React.FC = () => {
     } catch (err) {
       console.error('Failed to load mentor profile', err);
     }
-  };
-
-  useEffect(() => {
-    if (!isPureStudent) {
-      loadMentorProfile();
-    }
   }, [isPureStudent]);
 
+  useEffect(() => {
+    loadMentorProfile();
+  }, [loadMentorProfile]);
+
   // Edit profile form state
-  const [fullName, setFullName] = useState(user?.fullName || 'Izzatbek Abdurasharipov');
-  const [email, setEmail] = useState(user?.email || 'admin@axm-nexus.uz');
-  const [phone, setPhone] = useState('+998 90 123 45 67');
-  const [bio, setBio] = useState('Al-Xorazmiy Vorislari ta’lim loyihasi bosh koordinatori va IT mutaxassisi.');
+  const [fullName, setFullName] = useState(user?.fullName || '');
+  const [email, setEmail] = useState(user?.email || '');
+  const [phone, setPhone] = useState('');
+  const [bio, setBio] = useState('');
   const [isSavingProfile, setIsSavingProfile] = useState(false);
 
   // Change password form state
@@ -117,6 +115,7 @@ export const ProfilePage: React.FC = () => {
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingProfile) return;
     setIsSavingProfile(true);
     try {
       const res = await authApi.updateProfile({ fullName, phone, email });
@@ -140,6 +139,7 @@ export const ProfilePage: React.FC = () => {
 
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isChangingPassword) return;
     setPasswordError('');
 
     if (!currentPassword) {
@@ -179,7 +179,21 @@ export const ProfilePage: React.FC = () => {
     setIsRefreshingToken(true);
     try {
       const res = await authApi.refreshToken({ refreshToken: user.refreshToken });
-      if (res.data?.data?.accessToken) {
+      const refreshed = res.data?.data;
+      if (refreshed?.accessToken) {
+        // Persist the rotated pair; the api interceptor reads tokens from storage,
+        // and the old refresh token is no longer valid after rotation.
+        try {
+          const stored = localStorage.getItem('axm_nexus_user');
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            parsed.accessToken = refreshed.accessToken;
+            if (refreshed.refreshToken) parsed.refreshToken = refreshed.refreshToken;
+            localStorage.setItem('axm_nexus_user', JSON.stringify(parsed));
+          }
+        } catch {
+          // ignore corrupt storage
+        }
         toast.success('Token yangilandi', 'Yangi Access Token muvaffaqiyatli generatsiya qilindi.');
       }
     } catch {
@@ -189,12 +203,16 @@ export const ProfilePage: React.FC = () => {
     }
   };
 
-  const handleCopyAccessToken = () => {
-    if (user?.accessToken) {
-      navigator.clipboard.writeText(user.accessToken);
+  const handleCopyAccessToken = async () => {
+    if (!user?.accessToken) return;
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard API unavailable');
+      await navigator.clipboard.writeText(user.accessToken);
       setCopiedToken(true);
       setTimeout(() => setCopiedToken(false), 2000);
       toast.info('Nusxa olindi', 'Access Token buferga nusxalandi.');
+    } catch {
+      toast.error('Xatolik', 'Tokenni buferga nusxalab bo‘lmadi.');
     }
   };
 
@@ -336,6 +354,7 @@ export const ProfilePage: React.FC = () => {
                       id="fullname"
                       leftIcon={<User className="w-4 h-4 text-muted-foreground" />}
                       type="text"
+                      autoComplete="name"
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       required
@@ -351,6 +370,7 @@ export const ProfilePage: React.FC = () => {
                       id="email"
                       leftIcon={<Mail className="w-4 h-4 text-muted-foreground" />}
                       type="email"
+                      autoComplete="email"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
@@ -367,7 +387,8 @@ export const ProfilePage: React.FC = () => {
                     <Input
                       id="phone"
                       leftIcon={<Phone className="w-4 h-4 text-muted-foreground" />}
-                      type="text"
+                      type="tel"
+                      autoComplete="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       className="h-10 rounded-xl bg-muted/40 border-0 text-xs sm:text-sm focus-visible:ring-1"
@@ -426,7 +447,7 @@ export const ProfilePage: React.FC = () => {
                 <div className="space-y-2.5 text-xs">
                   <div className="p-3.5 rounded-xl bg-muted/30 flex items-center justify-between border-0">
                     <span className="text-muted-foreground">Foydalanuvchi ID:</span>
-                    <span className="font-mono font-bold text-foreground">#{user?.id || 1}</span>
+                    <span className="font-mono font-bold text-foreground">{user?.id ? `#${user.id}` : '—'}</span>
                   </div>
 
                   <div className="p-3.5 rounded-xl bg-muted/30 flex items-center justify-between border-0">
@@ -1015,12 +1036,15 @@ export const ProfilePage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                        aria-label={showCurrentPassword ? 'Parolni yashirish' : 'Parolni ko‘rsatish'}
+                        aria-pressed={showCurrentPassword}
                         className="text-muted-foreground hover:text-foreground cursor-pointer focus:outline-none"
                       >
                         {showCurrentPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     }
                     type={showCurrentPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
                     value={currentPassword}
                     onChange={(e) => setCurrentPassword(e.target.value)}
                     placeholder="••••••••"
@@ -1040,12 +1064,15 @@ export const ProfilePage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setShowNewPassword(!showNewPassword)}
+                        aria-label={showNewPassword ? 'Parolni yashirish' : 'Parolni ko‘rsatish'}
+                        aria-pressed={showNewPassword}
                         className="text-muted-foreground hover:text-foreground cursor-pointer focus:outline-none"
                       >
                         {showNewPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     }
                     type={showNewPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
                     value={newPassword}
                     onChange={(e) => setNewPassword(e.target.value)}
                     placeholder="Kamida 6 ta belgi"
@@ -1065,12 +1092,15 @@ export const ProfilePage: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                        aria-label={showConfirmPassword ? 'Parolni yashirish' : 'Parolni ko‘rsatish'}
+                        aria-pressed={showConfirmPassword}
                         className="text-muted-foreground hover:text-foreground cursor-pointer focus:outline-none"
                       >
                         {showConfirmPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     }
                     type={showConfirmPassword ? 'text' : 'password'}
+                    autoComplete="new-password"
                     value={confirmNewPassword}
                     onChange={(e) => setConfirmNewPassword(e.target.value)}
                     placeholder="Yangi parolni qayta kiriting"
@@ -1123,6 +1153,7 @@ export const ProfilePage: React.FC = () => {
                 </div>
                 <input
                   type="checkbox"
+                  aria-label="Email orqali dars xabarnomalari"
                   checked={emailNotifications}
                   onChange={(e) => setEmailNotifications(e.target.checked)}
                   className="w-5 h-5 accent-primary rounded cursor-pointer"
@@ -1137,6 +1168,7 @@ export const ProfilePage: React.FC = () => {
                 </div>
                 <input
                   type="checkbox"
+                  aria-label="Davomat hisoboti ogohlantirishlari"
                   checked={attendanceAlerts}
                   onChange={(e) => setAttendanceAlerts(e.target.checked)}
                   className="w-5 h-5 accent-primary rounded cursor-pointer"
@@ -1151,6 +1183,7 @@ export const ProfilePage: React.FC = () => {
                 </div>
                 <input
                   type="checkbox"
+                  aria-label="Tizim yangilanishlari xabarlari"
                   checked={systemUpdates}
                   onChange={(e) => setSystemUpdates(e.target.checked)}
                   className="w-5 h-5 accent-primary rounded cursor-pointer"

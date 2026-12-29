@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   TrendingUp,
   FileDown,
@@ -50,6 +50,14 @@ import type {
   Student,
 } from '@/types';
 
+/**
+ * Format a Date as YYYY-MM-DD in the user's local timezone.
+ * `toISOString()` converts to UTC first, which in UTC+5 (Tashkent) shifts any time
+ * before 05:00 to the previous day and produces an off-by-one report range.
+ */
+const toLocalIsoDate = (d: Date): string =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 interface AnalyticsDashboardProps {
   groups: StudyGroup[];
   students: Student[];
@@ -75,7 +83,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ groups, 
         setSelectedGroupId(groups[0].id);
       }
     }
-  }, [groups]);
+  }, [groups, selectedGroupId]);
 
   useEffect(() => {
     if (students.length > 0) {
@@ -83,7 +91,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ groups, 
         setSelectedStudentId(students[0].id);
       }
     }
-  }, [students]);
+  }, [students, selectedStudentId]);
 
   // Data states
   const [loading, setLoading] = useState<boolean>(true);
@@ -100,26 +108,30 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ groups, 
   // Compute dates based on preset
   const getDateRange = () => {
     const today = new Date();
-    const toStr = today.toISOString().split('T')[0];
+    const toStr = toLocalIsoDate(today);
     if (dateRangePreset === '7d') {
       const d = new Date();
       d.setDate(d.getDate() - 7);
-      return { from: d.toISOString().split('T')[0], to: toStr };
+      return { from: toLocalIsoDate(d), to: toStr };
     }
     if (dateRangePreset === '30d') {
       const d = new Date();
       d.setDate(d.getDate() - 30);
-      return { from: d.toISOString().split('T')[0], to: toStr };
+      return { from: toLocalIsoDate(d), to: toStr };
     }
     if (dateRangePreset === 'semester') {
       const d = new Date();
       d.setMonth(d.getMonth() - 3);
-      return { from: d.toISOString().split('T')[0], to: toStr };
+      return { from: toLocalIsoDate(d), to: toStr };
     }
     return { from: customFrom || undefined, to: customTo || undefined };
   };
 
+  // Monotonic request id so a slow response for an old filter can't overwrite newer data.
+  const loadRequestIdRef = useRef(0);
+
   const loadData = async () => {
+    const requestId = ++loadRequestIdRef.current;
     try {
       setLoading(true);
       const { from, to } = getDateRange();
@@ -131,20 +143,23 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ groups, 
         analyticsApi.getRules(),
       ]);
 
+      if (requestId !== loadRequestIdRef.current) return;
       setOverviewData(overviewRes.data);
       setGroupData(groupRes.data);
       setStudentData(studentRes.data);
       setRulesDoc(rulesRes.data);
     } catch (err) {
+      if (requestId !== loadRequestIdRef.current) return;
       console.error('Analytics load error:', err);
       toast.error(t('analytics.toast.loadError'));
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestIdRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedGroupId, selectedStudentId, dateRangePreset, customFrom, customTo]);
 
   // PDF download handler
@@ -165,7 +180,7 @@ export const AnalyticsDashboard: React.FC<AnalyticsDashboardProps> = ({ groups, 
       const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `axm_report_${reportType}_${new Date().toISOString().split('T')[0]}.pdf`);
+      link.setAttribute('download', `axm_report_${reportType}_${toLocalIsoDate(new Date())}.pdf`);
       document.body.appendChild(link);
       link.click();
       link.remove();

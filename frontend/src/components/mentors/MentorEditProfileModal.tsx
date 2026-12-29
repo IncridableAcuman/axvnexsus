@@ -66,7 +66,7 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
   const [newEduInst, setNewEduInst] = useState('');
   const [newEduDegree, setNewEduDegree] = useState('Bakalavr');
   const [newEduField, setNewEduField] = useState("Dasturiy ta'minot");
-  const [newEduYear, setNewEduYear] = useState(2024);
+  const [newEduYear, setNewEduYear] = useState<number | ''>(2024);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -87,9 +87,24 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
       setExperiences(profile.experiences ? [...profile.experiences] : []);
       setEducations(profile.educations ? [...profile.educations] : []);
     }
+    // Clear transient state so stale errors / half-typed rows don't survive a reopen
+    setError(null);
+    setNewSkillName('');
+    setNewExpCompany('');
+    setNewExpPosition('');
+    setNewExpCurrent(false);
+    setNewEduInst('');
   }, [profile, isOpen]);
 
   if (!profile) return null;
+
+  /** Enter inside an "add item" input must add the row, not submit (and close) the whole form. */
+  const addOnEnter = (add: () => void) => (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      add();
+    }
+  };
 
   const handleAddSkill = () => {
     if (!newSkillName.trim()) return;
@@ -133,9 +148,9 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
       ...educations,
       {
         institution: newEduInst.trim(),
-        degreeOrCertificate: newEduDegree,
-        fieldOfStudy: newEduField,
-        issueYear: newEduYear,
+        degreeOrCertificate: newEduDegree.trim(),
+        fieldOfStudy: newEduField.trim() || undefined,
+        issueYear: typeof newEduYear === 'number' && newEduYear > 0 ? newEduYear : undefined,
       },
     ]);
     setNewEduInst('');
@@ -147,6 +162,7 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
     if (!displayName.trim()) {
       setError('F.I.SH. / Display Name kiritilishi shart');
       return;
@@ -205,10 +221,11 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
           {/* Basic Fields */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-foreground">
+              <Label htmlFor="mentor-edit-display-name" className="text-xs font-semibold text-foreground">
                 Ko'rinadigan ism (Display Name) *
               </Label>
               <Input
+                id="mentor-edit-display-name"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
                 placeholder="Masalan: Azizbek Rustamov"
@@ -217,10 +234,11 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-foreground">
+              <Label htmlFor="mentor-edit-headline" className="text-xs font-semibold text-foreground">
                 Mutaxassislik sarlavhasi (Headline)
               </Label>
               <Input
+                id="mentor-edit-headline"
                 value={headline}
                 onChange={(e) => setHeadline(e.target.value)}
                 placeholder="Masalan: Senior Backend & AI Mentor"
@@ -230,10 +248,11 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-foreground">
+            <Label htmlFor="mentor-edit-bio" className="text-xs font-semibold text-foreground">
               Biografiya & Faoliyat haqida (Bio)
             </Label>
             <Textarea
+              id="mentor-edit-bio"
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               rows={3}
@@ -243,10 +262,11 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold text-foreground">
+            <Label htmlFor="mentor-edit-photo-url" className="text-xs font-semibold text-foreground">
               Profil rasmi URL manzili (Photo URL)
             </Label>
             <Input
+              id="mentor-edit-photo-url"
               value={profilePhotoUrl}
               onChange={(e) => setProfilePhotoUrl(e.target.value)}
               placeholder="https://images.unsplash.com/photo-..."
@@ -263,8 +283,10 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-foreground">Telefon raqami</Label>
+                <Label htmlFor="mentor-edit-phone" className="text-xs font-semibold text-foreground">Telefon raqami</Label>
                 <Input
+                  id="mentor-edit-phone"
+                  type="tel"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+998 90 123 45 67"
@@ -272,8 +294,10 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-foreground">Elektron pochta</Label>
+                <Label htmlFor="mentor-edit-email" className="text-xs font-semibold text-foreground">Elektron pochta</Label>
                 <Input
+                  id="mentor-edit-email"
+                  type="email"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="mentor@axm-nexus.uz"
@@ -293,9 +317,9 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
                   )}
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-foreground">
+                  <label htmlFor="mentor-edit-contact-public" className="text-xs font-bold text-foreground cursor-pointer">
                     Aloqa ma'lumotlarini ommaviy ko'rsatish
-                  </div>
+                  </label>
                   <div className="text-[11px] text-muted-foreground mt-0.5">
                     {isContactPublic
                       ? "Telefon va email barcha foydalanuvchilarga ochiq ko'rinadi"
@@ -304,6 +328,7 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
                 </div>
               </div>
               <input
+                id="mentor-edit-contact-public"
                 type="checkbox"
                 checked={isContactPublic}
                 onChange={(e) => setIsContactPublic(e.target.checked)}
@@ -324,18 +349,21 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
                 value={githubUrl}
                 onChange={(e) => setGithubUrl(e.target.value)}
                 placeholder="GitHub URL"
+                aria-label="GitHub URL"
                 className="text-xs"
               />
               <Input
                 value={linkedinUrl}
                 onChange={(e) => setLinkedinUrl(e.target.value)}
                 placeholder="LinkedIn URL"
+                aria-label="LinkedIn URL"
                 className="text-xs"
               />
               <Input
                 value={portfolioUrl}
                 onChange={(e) => setPortfolioUrl(e.target.value)}
                 placeholder="Portfolio sayt URL"
+                aria-label="Portfolio sayt URL"
                 className="text-xs"
               />
             </div>
@@ -365,6 +393,7 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemoveSkill(idx)}
+                      aria-label={`${skill.skillName} ko'nikmasini o'chirish`}
                       className="text-muted-foreground hover:text-destructive transition-colors cursor-pointer p-0.5"
                     >
                       <Trash2 className="w-3 h-3" />
@@ -378,12 +407,15 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
               <Input
                 value={newSkillName}
                 onChange={(e) => setNewSkillName(e.target.value)}
+                onKeyDown={addOnEnter(handleAddSkill)}
                 placeholder="Yangi ko'nikma (masalan: Spring Boot)"
+                aria-label="Yangi ko'nikma"
                 className="text-xs flex-1"
               />
               <select
                 value={newSkillLevel}
                 onChange={(e) => setNewSkillLevel(e.target.value)}
+                aria-label="Ko'nikma darajasi"
                 className="h-9 text-xs rounded-xl border border-input bg-background px-3 text-foreground focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer"
               >
                 <option value="BEGINNER">BEGINNER</option>
@@ -396,6 +428,8 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
                 variant="secondary"
                 size="sm"
                 onClick={handleAddSkill}
+                aria-label="Ko'nikma qo'shish"
+                title="Ko'nikma qo'shish"
                 className="h-9 px-3 rounded-xl"
               >
                 <Plus className="w-4 h-4" />
@@ -429,6 +463,7 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemoveExperience(idx)}
+                      aria-label={`${exp.companyName} tajribasini o'chirish`}
                       className="text-muted-foreground hover:text-destructive transition-colors p-1 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -442,13 +477,17 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
               <Input
                 value={newExpCompany}
                 onChange={(e) => setNewExpCompany(e.target.value)}
+                onKeyDown={addOnEnter(handleAddExperience)}
                 placeholder="Kompaniya / Tashkilot"
+                aria-label="Kompaniya / Tashkilot"
                 className="text-xs"
               />
               <Input
                 value={newExpPosition}
                 onChange={(e) => setNewExpPosition(e.target.value)}
+                onKeyDown={addOnEnter(handleAddExperience)}
                 placeholder="Lavozim (masalan: Senior Mentor)"
+                aria-label="Lavozim"
                 className="text-xs"
               />
             </div>
@@ -456,13 +495,17 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
               <Input
                 value={newExpStart}
                 onChange={(e) => setNewExpStart(e.target.value)}
+                onKeyDown={addOnEnter(handleAddExperience)}
                 placeholder="Boshlangan yil"
+                aria-label="Boshlangan yil"
                 className="text-xs w-28"
               />
               <Input
                 value={newExpEnd}
                 onChange={(e) => setNewExpEnd(e.target.value)}
+                onKeyDown={addOnEnter(handleAddExperience)}
                 placeholder="Tugagan yil"
+                aria-label="Tugagan yil"
                 disabled={newExpCurrent}
                 className="text-xs w-28"
               />
@@ -507,7 +550,8 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
                     <div>
                       <span className="font-bold text-foreground">{edu.institution}</span>
                       <span className="text-muted-foreground">
-                        {' '}— {edu.degreeOrCertificate} ({edu.fieldOfStudy})
+                        {' '}— {edu.degreeOrCertificate}
+                        {edu.fieldOfStudy ? ` (${edu.fieldOfStudy})` : ''}
                       </span>
                       {edu.issueYear && (
                         <span className="text-muted-foreground text-[11px] ml-1">
@@ -518,6 +562,7 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
                     <button
                       type="button"
                       onClick={() => handleRemoveEducation(idx)}
+                      aria-label={`${edu.institution} ta'lim yozuvini o'chirish`}
                       className="text-muted-foreground hover:text-destructive transition-colors p-1 cursor-pointer"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -531,13 +576,17 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
               <Input
                 value={newEduInst}
                 onChange={(e) => setNewEduInst(e.target.value)}
+                onKeyDown={addOnEnter(handleAddEducation)}
                 placeholder="Ta'lim muassasasi (Universitet)"
+                aria-label="Ta'lim muassasasi"
                 className="text-xs"
               />
               <Input
                 value={newEduDegree}
                 onChange={(e) => setNewEduDegree(e.target.value)}
+                onKeyDown={addOnEnter(handleAddEducation)}
                 placeholder="Daraja (Bakalavr / Magistr / Sertifikat)"
+                aria-label="Daraja"
                 className="text-xs"
               />
             </div>
@@ -545,7 +594,9 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
               <Input
                 value={newEduField}
                 onChange={(e) => setNewEduField(e.target.value)}
+                onKeyDown={addOnEnter(handleAddEducation)}
                 placeholder="Yo'nalish (Kompyuter fanlari)"
+                aria-label="Yo'nalish"
                 className="text-xs flex-1 min-w-[150px]"
               />
               <Input
@@ -553,8 +604,10 @@ export const MentorEditProfileModal: React.FC<MentorEditProfileModalProps> = ({
                 min={1990}
                 max={2030}
                 value={newEduYear}
-                onChange={(e) => setNewEduYear(Number(e.target.value))}
+                onChange={(e) => setNewEduYear(e.target.value === '' ? '' : Number(e.target.value))}
+                onKeyDown={addOnEnter(handleAddEducation)}
                 placeholder="Yil"
+                aria-label="Bitirgan yil"
                 className="text-xs w-24"
               />
               <Button

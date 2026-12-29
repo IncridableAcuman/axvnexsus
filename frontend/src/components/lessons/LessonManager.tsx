@@ -68,6 +68,8 @@ export const LessonManager: React.FC<LessonManagerProps> = ({ groups, mentors })
   const [isDeliveryMode, setIsDeliveryMode] = useState(false);
   const [activeDeliveryPhase, setActiveDeliveryPhase] = useState<number>(0);
   const [isPresentationModalOpen, setIsPresentationModalOpen] = useState(false);
+  // Prevents creating duplicate lessons when "Save" is clicked more than once.
+  const [savingLesson, setSavingLesson] = useState(false);
   const [presentationLesson, setPresentationLesson] = useState<LessonPlanDto | null>(null);
 
   // Form State for create/edit
@@ -144,11 +146,13 @@ export const LessonManager: React.FC<LessonManagerProps> = ({ groups, mentors })
   };
 
   const handleSaveLesson = async () => {
+    if (savingLesson) return;
     if (!formData.title?.trim()) {
       toast.error('Xatolik', 'Dars sarlavhasi kiritilishi shart!');
       return;
     }
 
+    setSavingLesson(true);
     try {
       if (selectedLesson) {
         await lessonPlanApi.update(selectedLesson.id, formData, 'Dars tahrirlandi');
@@ -161,6 +165,8 @@ export const LessonManager: React.FC<LessonManagerProps> = ({ groups, mentors })
       loadLessons();
     } catch (err: any) {
       toast.error('Xatolik', err.response?.data?.message || 'Darsni saqlashda xatolik yuz berdi');
+    } finally {
+      setSavingLesson(false);
     }
   };
 
@@ -683,6 +689,7 @@ export const LessonManager: React.FC<LessonManagerProps> = ({ groups, mentors })
                           onClick={() => handleCloneLesson(lesson)}
                           className="h-8 w-8 rounded-xl text-muted-foreground hover:text-foreground border-0"
                           title="Nusxalash (Clone)"
+                          aria-label={`Nusxalash: ${lesson.title}`}
                         >
                           <Copy className="w-3.5 h-3.5" />
                         </Button>
@@ -692,6 +699,7 @@ export const LessonManager: React.FC<LessonManagerProps> = ({ groups, mentors })
                           onClick={() => handleOpenEdit(lesson)}
                           className="h-8 w-8 rounded-xl text-muted-foreground hover:text-foreground border-0"
                           title="Tahrirlash"
+                          aria-label={`Tahrirlash: ${lesson.title}`}
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </Button>
@@ -870,6 +878,7 @@ export const LessonManager: React.FC<LessonManagerProps> = ({ groups, mentors })
                       onClick={() => handleCloneLesson(lesson)}
                       className="h-8 w-8 rounded-xl text-muted-foreground hover:text-foreground border-0"
                       title="Nusxalash (Clone)"
+                      aria-label={`Nusxalash: ${lesson.title}`}
                     >
                       <Copy className="w-4 h-4" />
                     </Button>
@@ -880,6 +889,7 @@ export const LessonManager: React.FC<LessonManagerProps> = ({ groups, mentors })
                       onClick={() => handleOpenEdit(lesson)}
                       className="h-8 w-8 rounded-xl text-muted-foreground hover:text-foreground border-0"
                       title="Tahrirlash"
+                      aria-label={`Tahrirlash: ${lesson.title}`}
                     >
                       <Edit3 className="w-4 h-4" />
                     </Button>
@@ -1070,7 +1080,7 @@ export const LessonManager: React.FC<LessonManagerProps> = ({ groups, mentors })
             <Button variant="ghost" size="sm" onClick={() => setIsEditorOpen(false)} className="rounded-xl border-0">
               Bekor qilish
             </Button>
-            <Button variant="default" size="sm" onClick={handleSaveLesson} className="rounded-xl font-semibold border-0 shadow-xs">
+            <Button variant="default" size="sm" onClick={handleSaveLesson} disabled={savingLesson} className="rounded-xl font-semibold border-0 shadow-xs">
               Dars rejasini saqlash
             </Button>
           </DialogFooter>

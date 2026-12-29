@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   Award,
   Search,
@@ -75,25 +75,34 @@ export const MentorDirectory: React.FC = () => {
   const [reviewProfile, setReviewProfile] = useState<MentorProfileDto | null>(null);
   const [isReviewOpen, setIsReviewOpen] = useState(false);
 
+  // Monotonic request id: switching public/admin quickly must not let the older request
+  // clear the loading state (or write data) for the view the user is looking at now.
+  const loadRequestIdRef = useRef(0);
+
   const loadData = async () => {
+    const requestId = ++loadRequestIdRef.current;
     try {
       setLoading(true);
       if (viewMode === 'public') {
         const res = await mentorProfileApi.getPublicProfiles();
-        setPublicProfiles(res.data.data);
+        if (requestId !== loadRequestIdRef.current) return;
+        setPublicProfiles(Array.isArray(res?.data?.data) ? res.data.data : []);
       } else {
         const res = await mentorProfileApi.getAllProfilesForAdmin();
-        setAdminProfiles(res.data.data);
+        if (requestId !== loadRequestIdRef.current) return;
+        setAdminProfiles(Array.isArray(res?.data?.data) ? res.data.data : []);
       }
     } catch (err) {
+      if (requestId !== loadRequestIdRef.current) return;
       console.error('Failed to load mentor profiles:', err);
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestIdRef.current) setLoading(false);
     }
   };
 
   useEffect(() => {
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [viewMode]);
 
   const filteredPublicProfiles = useMemo(() => {
@@ -280,9 +289,10 @@ export const MentorDirectory: React.FC = () => {
             <Button
               variant="outline"
               size="icon"
-              onClick={loadData}
+              onClick={() => loadData()}
               disabled={loading}
               title="Yangilash"
+              aria-label="Yangilash"
               className="h-9 w-9 rounded-xl border-border/40"
             >
               <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
@@ -634,9 +644,10 @@ export const MentorDirectory: React.FC = () => {
 
           <form onSubmit={handleCreateMentor} className="space-y-4">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-foreground">Mentor F.I.Sh *</Label>
+              <Label htmlFor="mentor-new-fullname" className="text-xs font-semibold text-foreground">Mentor F.I.Sh *</Label>
               <Input
                 type="text"
+                id="mentor-new-fullname"
                 value={newFullName}
                 onChange={(e) => setNewFullName(e.target.value)}
                 placeholder="Masalan: Abdusharipov Izzatbek"
@@ -657,9 +668,10 @@ export const MentorDirectory: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-foreground">Yo‘nalish / Mutaxassislik *</Label>
+                <Label htmlFor="mentor-new-role" className="text-xs font-semibold text-foreground">Yo‘nalish / Mutaxassislik *</Label>
                 <Input
                   type="text"
+                  id="mentor-new-role"
                   value={newRole}
                   onChange={(e) => setNewRole(e.target.value)}
                   placeholder="Masalan: Web Full-Stack mentori"
@@ -668,9 +680,10 @@ export const MentorDirectory: React.FC = () => {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-foreground">Filial / Hudud *</Label>
+                <Label htmlFor="mentor-new-branch" className="text-xs font-semibold text-foreground">Filial / Hudud *</Label>
                 <Input
                   type="text"
+                  id="mentor-new-branch"
                   value={newBranchLocation}
                   onChange={(e) => setNewBranchLocation(e.target.value)}
                   placeholder="IT Park Yangiariq"
@@ -682,9 +695,10 @@ export const MentorDirectory: React.FC = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-foreground">Telefon raqam</Label>
+                <Label htmlFor="mentor-new-phone" className="text-xs font-semibold text-foreground">Telefon raqam</Label>
                 <Input
                   type="tel"
+                  id="mentor-new-phone"
                   value={newPhone}
                   onChange={(e) => setNewPhone(e.target.value)}
                   placeholder="+998 90 123 45 67"
@@ -692,9 +706,10 @@ export const MentorDirectory: React.FC = () => {
                 />
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-foreground">Email (Ixtiyoriy)</Label>
+                <Label htmlFor="mentor-new-email" className="text-xs font-semibold text-foreground">Email (Ixtiyoriy)</Label>
                 <Input
                   type="email"
+                  id="mentor-new-email"
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
                   placeholder="mentor@axm-nexus.uz"
@@ -704,8 +719,9 @@ export const MentorDirectory: React.FC = () => {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-foreground">Qisqacha ma'lumot (Bio)</Label>
+              <Label htmlFor="mentor-new-bio" className="text-xs font-semibold text-foreground">Qisqacha ma'lumot (Bio)</Label>
               <Textarea
+                id="mentor-new-bio"
                 value={newBio}
                 onChange={(e) => setNewBio(e.target.value)}
                 placeholder="Mentorning ish tajribasi va dars berish uslubi haqida..."

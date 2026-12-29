@@ -101,7 +101,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
       case 'profile':
         return t('nav.profile')
       default:
-        return 'AXM Nexus'
+        return t('common.appName')
     }
   }
 
@@ -140,7 +140,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
     <>
       <header className="sticky top-0 z-40 h-16 bg-background/80 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between shadow-xs transition-colors">
         {/* Left side: Mobile menu toggle, Breadcrumbs & Spotlight Search Button */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 min-w-0">
           <Button
             variant="ghost"
             size="icon"
@@ -179,7 +179,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
         </div>
 
         {/* Right side: Filial badge, Health, Quick Actions, Theme, User */}
-        <div className="flex items-center gap-2 sm:gap-2.5">
+        <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
           {/* Location badge with live beacon */}
           <Badge
             variant="outline"
@@ -248,6 +248,7 @@ export const AppHeader: React.FC<AppHeaderProps> = ({
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="ghost"
+                  aria-label={`${t('nav.accountMenu')}: ${user.fullName}`}
                   className="relative flex items-center gap-2.5 p-1 h-auto rounded-2xl hover:bg-muted/50 transition-colors select-none cursor-pointer focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   <div className="relative">

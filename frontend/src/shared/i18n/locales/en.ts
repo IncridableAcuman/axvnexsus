@@ -51,6 +51,7 @@ export const en = {
     quickSearchTooltip: 'Quick search (Ctrl+K)',
   },
   nav: {
+    accountMenu: 'Account menu',
     openSidebar: 'Open navigation menu',
     dashboard: 'Dashboard',
     analytics: 'Learning Analytics',
@@ -1206,6 +1207,12 @@ export const en = {
       ministry: 'Ministry of Digital Technologies',
       center: 'Center for Digital Education Development',
     },
+  },
+  health: {
+    checking: 'Checking...',
+    offline: 'Local mode',
+    offlineHint: 'Waiting for backend connection',
+    online: 'Backend: {status}',
   },
   errors: {
     ERR_RESOURCE_NOT_FOUND: 'Requested record or resource was not found.',

@@ -33,7 +33,7 @@ public class LearningResourceService {
 
     public LearningResource getById(Long id) {
         return resourceRepository.findById(id)
-                .orElseThrow(() -> new IllegalArgumentException("Resurs topilmadi: " + id));
+                .orElseThrow(() -> new uz.axm.nexus.shared.application.ResourceNotFoundException("Resurs topilmadi: " + id));
     }
 
     public List<LearningResource> getByLessonId(Long lessonId) {
@@ -53,7 +53,7 @@ public class LearningResourceService {
             Long lessonId,
             Long mentorId
     ) throws IOException {
-        if (file.isEmpty()) {
+        if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("Yuklanayotgan fayl bo'sh bo'lishi mumkin emas!");
         }
 
@@ -105,6 +105,7 @@ public class LearningResourceService {
         if (externalUrl == null || externalUrl.isBlank()) {
             throw new IllegalArgumentException("Havola (URL) kiritilishi shart!");
         }
+        validateExternalUrl(externalUrl.trim());
 
         LearningResource resource = LearningResource.builder()
                 .title(title != null && !title.isBlank() ? title : externalUrl)
@@ -130,10 +131,10 @@ public class LearningResourceService {
     public Resource loadResourceForDownload(Long id) {
         LearningResource entity = getById(id);
         if (entity.getStorageKey() == null) {
-            throw new IllegalStateException("Ushbu resurs fayl emas, balki havola!");
+            throw new uz.axm.nexus.shared.application.BusinessConflictException("Ushbu resurs fayl emas, balki havola!");
         }
 
-        entity.setDownloadCount(entity.getDownloadCount() + 1);
+        entity.setDownloadCount((entity.getDownloadCount() != null ? entity.getDownloadCount() : 0) + 1);
         resourceRepository.save(entity);
 
         return storageProvider.loadAsResource(entity.getStorageKey());
@@ -147,6 +148,19 @@ public class LearningResourceService {
         }
         resourceRepository.delete(entity);
         log.info("Resurs o'chirildi: ID={}", id);
+    }
+
+    /** Faqat http/https havolalar qabul qilinadi (javascript:, data: va h.k. XSS vektorlarini rad etish). */
+    private void validateExternalUrl(String url) {
+        try {
+            java.net.URI uri = new java.net.URI(url);
+            String scheme = uri.getScheme();
+            if (scheme == null || !(scheme.equalsIgnoreCase("http") || scheme.equalsIgnoreCase("https")) || uri.getHost() == null) {
+                throw new IllegalArgumentException("Havola http:// yoki https:// bilan boshlanadigan to'g'ri URL bo'lishi kerak!");
+            }
+        } catch (java.net.URISyntaxException e) {
+            throw new IllegalArgumentException("Havola (URL) formati noto'g'ri!");
+        }
     }
 
     private String determineTypeFromExtension(String ext) {

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   ShieldCheck,
   Users,
@@ -104,15 +104,35 @@ export const AdminControlCenter: React.FC = () => {
   const [overrideScore, setOverrideScore] = useState('');
   const [overrideReason, setOverrideReason] = useState('');
 
+  // Debounce the search boxes: without this every keystroke fired a request, and the
+  // responses could arrive out of order and overwrite the results for the final query.
+  const [debouncedUserQuery, setDebouncedUserQuery] = useState('');
+  const [debouncedAuditQuery, setDebouncedAuditQuery] = useState('');
+  useEffect(() => {
+    const handle = setTimeout(() => setDebouncedUserQuery(userQuery.trim()), 300);
+    return () => clearTimeout(handle);
+  }, [userQuery]);
+  useEffect(() => {
+    const handle = setTimeout(() => setDebouncedAuditQuery(auditQuery.trim()), 300);
+    return () => clearTimeout(handle);
+  }, [auditQuery]);
+
+  // Monotonic request id shared by all tab loaders (they share one `loading` flag): only the
+  // most recent request may write data or clear the spinner.
+  const requestIdRef = useRef(0);
+
   // Load Data by Tab
   const loadOverview = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     try {
       setLoading(true);
       const res = await adminApi.getOverview();
+      if (requestId !== requestIdRef.current) return;
       if (res.data?.data) {
         setOverview(res.data.data);
       }
     } catch {
+      if (requestId !== requestIdRef.current) return;
       // Mock / fallback
       setOverview({
         totalUsers: 142,
@@ -131,69 +151,81 @@ export const AdminControlCenter: React.FC = () => {
         },
       });
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, []);
 
   const loadUsers = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     try {
       setLoading(true);
       const res = await adminApi.getUsers({
-        query: userQuery,
+        query: debouncedUserQuery,
         role: userRoleFilter !== 'ALL' ? userRoleFilter : undefined,
       });
+      if (requestId !== requestIdRef.current) return;
       if (res.data?.data?.content) {
         setUsers(res.data.data.content);
       }
     } catch {
+      if (requestId !== requestIdRef.current) return;
       setUsers([]);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [userQuery, userRoleFilter]);
+  }, [debouncedUserQuery, userRoleFilter]);
 
   const loadAuditLogs = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     try {
       setLoading(true);
       const res = await adminApi.getAuditLogs({
-        query: auditQuery,
+        query: debouncedAuditQuery,
         action: auditActionFilter || undefined,
       });
+      if (requestId !== requestIdRef.current) return;
       if (res.data?.data?.content) {
         setAuditLogs(res.data.data.content);
       }
     } catch {
+      if (requestId !== requestIdRef.current) return;
       setAuditLogs([]);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
-  }, [auditQuery, auditActionFilter]);
+  }, [debouncedAuditQuery, auditActionFilter]);
 
   const loadConfigs = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     try {
       setLoading(true);
       const res = await adminApi.getSystemConfigs();
-      if (res.data?.data) {
+      if (requestId !== requestIdRef.current) return;
+      if (Array.isArray(res.data?.data)) {
         setConfigs(res.data.data);
       }
     } catch {
+      if (requestId !== requestIdRef.current) return;
       setConfigs([]);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, []);
 
   const loadHealth = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
     try {
       setLoading(true);
       const res = await adminApi.getHealthOverview();
+      if (requestId !== requestIdRef.current) return;
       if (res.data?.data) {
         setHealth(res.data.data);
       }
     } catch {
+      if (requestId !== requestIdRef.current) return;
       setHealth(null);
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   }, []);
 
@@ -205,9 +237,13 @@ export const AdminControlCenter: React.FC = () => {
     else if (activeTab === 'health') loadHealth();
   }, [activeTab, loadOverview, loadUsers, loadAuditLogs, loadConfigs, loadHealth]);
 
+  // Guards the confirm/save buttons of the action dialogs against double submission.
+  const [actionPending, setActionPending] = useState(false);
+
   // Actions
   const handleToggleUserStatus = async () => {
-    if (!selectedUser) return;
+    if (!selectedUser || actionPending) return;
+    setActionPending(true);
     try {
       const nextStatus = !selectedUser.enabled;
       await adminApi.updateUserStatus(selectedUser.id, nextStatus, statusReason || 'Admin qarori');
@@ -220,11 +256,18 @@ export const AdminControlCenter: React.FC = () => {
       loadUsers();
     } catch (err: any) {
       toast.error(t('common.error'), err.response?.data?.message || 'Xatolik yuz berdi');
+    } finally {
+      setActionPending(false);
     }
   };
 
   const handleUpdateRoles = async () => {
-    if (!selectedUser) return;
+    if (!selectedUser || actionPending) return;
+    if (selectedRoles.length === 0) {
+      toast.warning('Diqqat', 'Kamida bitta rol tanlanishi shart');
+      return;
+    }
+    setActionPending(true);
     try {
       await adminApi.updateUserRoles(selectedUser.id, selectedRoles, 'Admin boshqaruvi');
       toast.success(t('admin.title'), 'Foydalanuvchi rollari yangilandi');
@@ -232,11 +275,14 @@ export const AdminControlCenter: React.FC = () => {
       loadUsers();
     } catch (err: any) {
       toast.error(t('common.error'), err.response?.data?.message || 'Xatolik yuz berdi');
+    } finally {
+      setActionPending(false);
     }
   };
 
   const handleSaveConfig = async () => {
-    if (!editingConfig) return;
+    if (!editingConfig || actionPending) return;
+    setActionPending(true);
     try {
       await adminApi.updateSystemConfig({
         key: editingConfig.configKey,
@@ -248,6 +294,8 @@ export const AdminControlCenter: React.FC = () => {
       loadConfigs();
     } catch (err: any) {
       toast.error(t('common.error'), err.response?.data?.message || 'Xatolik yuz berdi');
+    } finally {
+      setActionPending(false);
     }
   };
 
@@ -277,6 +325,8 @@ export const AdminControlCenter: React.FC = () => {
       toast.warning('Diqqat', 'Barcha maydonlarni to‘ldiring');
       return;
     }
+    if (actionPending) return;
+    setActionPending(true);
     try {
       await adminApi.overrideGrade({
         gradeRecordId: Number(overrideGradeId),
@@ -289,6 +339,8 @@ export const AdminControlCenter: React.FC = () => {
       setOverrideReason('');
     } catch (err: any) {
       toast.error(t('common.error'), err.response?.data?.message || 'Bahoni o‘zgartirishda xatolik');
+    } finally {
+      setActionPending(false);
     }
   };
 
@@ -596,6 +648,7 @@ export const AdminControlCenter: React.FC = () => {
               <Input
                 type="text"
                 placeholder="Foydalanuvchini ismi, pochtasi yoki username bo‘yicha izlash..."
+                aria-label="Foydalanuvchilarni qidirish"
                 value={userQuery}
                 onChange={(e) => setUserQuery(e.target.value)}
                 className="pl-10 h-11 text-xs sm:text-sm border-0 bg-muted/60 dark:bg-muted/30 rounded-2xl shadow-sm text-foreground focus-visible:ring-2 focus-visible:ring-indigo-500"
@@ -706,6 +759,7 @@ export const AdminControlCenter: React.FC = () => {
                                 setIsRoleModalOpen(true);
                               }}
                               title="Rollarni tahrirlash"
+                              aria-label={`Rollarni tahrirlash: ${u.fullName || u.username}`}
                             >
                               <Edit2 className="w-3.5 h-3.5" />
                             </Button>
@@ -724,6 +778,7 @@ export const AdminControlCenter: React.FC = () => {
                                 setIsStatusModalOpen(true);
                               }}
                               title={u.enabled ? 'Hisobni to‘xtatish' : 'Hisobni faollashtirish'}
+                              aria-label={`${u.enabled ? 'Hisobni to‘xtatish' : 'Hisobni faollashtirish'}: ${u.fullName || u.username}`}
                             >
                               {u.enabled ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                             </Button>
@@ -752,6 +807,7 @@ export const AdminControlCenter: React.FC = () => {
                 <Input
                   type="text"
                   placeholder="Audit yozuvlaridan qidirish (ijrochi, obyekt, tafsilotlar)..."
+                  aria-label="Audit yozuvlaridan qidirish"
                   value={auditQuery}
                   onChange={(e) => setAuditQuery(e.target.value)}
                   className="pl-10 h-11 text-xs sm:text-sm border-0 bg-muted/60 dark:bg-muted/30 rounded-2xl shadow-sm text-foreground focus-visible:ring-2 focus-visible:ring-indigo-500"
@@ -939,6 +995,7 @@ export const AdminControlCenter: React.FC = () => {
 
               <Button
                 type="submit"
+                disabled={actionPending}
                 className="border-0 rounded-2xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-bold h-11 shadow-lg shadow-indigo-500/25 cursor-pointer w-full text-xs sm:text-sm"
               >
                 {t('admin.actions.overrideGrade')}
@@ -1199,6 +1256,7 @@ export const AdminControlCenter: React.FC = () => {
               <Button
                 size="sm"
                 onClick={handleToggleUserStatus}
+                disabled={actionPending}
                 className="border-0 rounded-2xl px-6 bg-primary text-primary-foreground font-bold shadow-md shadow-primary/20 cursor-pointer"
               >
                 {t('common.confirm')}
@@ -1266,6 +1324,7 @@ export const AdminControlCenter: React.FC = () => {
               <Button
                 size="sm"
                 onClick={handleUpdateRoles}
+                disabled={actionPending}
                 className="border-0 rounded-2xl px-6 bg-primary text-primary-foreground font-bold shadow-md shadow-primary/20 cursor-pointer"
               >
                 {t('common.save')}
@@ -1412,6 +1471,7 @@ export const AdminControlCenter: React.FC = () => {
               <Button
                 size="sm"
                 onClick={handleSaveConfig}
+                disabled={actionPending}
                 className="border-0 rounded-2xl px-6 bg-primary text-primary-foreground font-bold shadow-md shadow-primary/20 cursor-pointer"
               >
                 {t('common.save')}

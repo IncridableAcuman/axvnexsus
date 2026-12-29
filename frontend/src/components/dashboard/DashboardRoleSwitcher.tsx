@@ -25,7 +25,8 @@ export const DashboardRoleSwitcher: React.FC<DashboardRoleSwitcherProps> = ({
 }) => {
   const { t } = useTranslation()
 
-  const localizedRole = t(`roles.${userRole}`) || userRole
+  // t() returns the key path itself when missing, so pass the raw role as the fallback
+  const localizedRole = userRole ? t(`roles.${userRole}`, userRole) : t('roles.ROLE_STUDENT')
 
   // Determine which role views this user is allowed to switch into
   const canViewAdmin = isAdmin
@@ -64,11 +65,16 @@ export const DashboardRoleSwitcher: React.FC<DashboardRoleSwitcherProps> = ({
 
       {/* View Selection Segmented Tabs */}
       {!isPureStudent && (
-        <div className="flex items-center gap-1 bg-[var(--bg-subtle)] p-1 rounded-xl self-start sm:self-auto">
+        <div
+          role="group"
+          aria-label={t('dashboard.roleSwitcher.title')}
+          className="flex items-center gap-1 bg-[var(--bg-subtle)] p-1 rounded-xl self-start sm:self-auto"
+        >
           {canViewMentor && (
             <button
               type="button"
               onClick={() => onSelectRoleView('mentor')}
+              aria-pressed={activeRoleView === 'mentor'}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
                 activeRoleView === 'mentor'
                   ? 'bg-indigo-600 text-white shadow-xs'
@@ -84,6 +90,7 @@ export const DashboardRoleSwitcher: React.FC<DashboardRoleSwitcherProps> = ({
             <button
               type="button"
               onClick={() => onSelectRoleView('student')}
+              aria-pressed={activeRoleView === 'student'}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
                 activeRoleView === 'student'
                   ? 'bg-blue-600 text-white shadow-xs'
@@ -99,6 +106,7 @@ export const DashboardRoleSwitcher: React.FC<DashboardRoleSwitcherProps> = ({
             <button
               type="button"
               onClick={() => onSelectRoleView('admin')}
+              aria-pressed={activeRoleView === 'admin'}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer flex items-center gap-1.5 ${
                 activeRoleView === 'admin'
                   ? 'bg-purple-600 text-white shadow-xs'

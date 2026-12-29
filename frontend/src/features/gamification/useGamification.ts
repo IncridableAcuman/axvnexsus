@@ -134,11 +134,16 @@ export const useAchievements = () => {
   );
 };
 
-export const useMyAchievements = (studentId?: number) => {
+export const useMyAchievements = (studentId?: number, isStudent: boolean = false) => {
   return useQuery(
     {
       queryKey: GAMIFICATION_KEYS.myAchievements(studentId),
       queryFn: async (): Promise<StudentAchievementDto[]> => {
+        // A staff member viewing a specific student must get that student's achievements, not their own
+        if (!isStudent && studentId && typeof gradingApi.getStudentAchievements === 'function') {
+          const res = await gradingApi.getStudentAchievements(studentId);
+          return res?.data ?? [];
+        }
         if (typeof gradingApi.getMyAchievements !== 'function') return [];
         const res = await gradingApi.getMyAchievements();
         return res?.data ?? [];

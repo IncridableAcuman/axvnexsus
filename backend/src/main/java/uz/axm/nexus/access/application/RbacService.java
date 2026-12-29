@@ -47,6 +47,17 @@ public class RbacService {
         Role role = roleRepository.findById(roleId)
                 .orElseThrow(() -> new ResourceNotFoundException("Rol topilmadi: #" + roleId));
 
+        org.springframework.security.core.Authentication auth =
+                org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        // Imtiyozlarni oshirishning oldini olish: SUPER_ADMIN rolini faqat SUPER_ADMIN o'zgartira oladi
+        if ("SUPER_ADMIN".equals(normalizeRoleName(role.getName())) && !callerIsSuperAdmin(auth)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "SUPER_ADMIN rolining ruxsatlarini faqat Super Administrator o'zgartira oladi");
+        }
+        if (permissionNames == null) {
+            throw new BusinessException("Ruxsatlar ro'yxati kiritilishi shart");
+        }
+
         Set<Permission> permissions = new HashSet<>();
         for (String permName : permissionNames) {
             Permission perm = permissionRepository.findByName(permName)
@@ -61,7 +72,7 @@ public class RbacService {
                 "ROLE_PERMISSIONS_UPDATED",
                 "Role",
                 String.valueOf(saved.getId()),
-                "SYSTEM_ADMIN",
+                auth != null && auth.getName() != null ? auth.getName() : "SYSTEM_ADMIN",
                 "Ruxsatlar yangilandi: " + permissionNames
         );
 
@@ -189,6 +200,14 @@ public class RbacService {
                 .filter(User::isEnabled)
                 .filter(this::isSuperAdmin)
                 .count();
+    }
+
+    private boolean callerIsSuperAdmin(org.springframework.security.core.Authentication auth) {
+        if (auth == null) {
+            return false;
+        }
+        return auth.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_SUPER_ADMIN".equalsIgnoreCase(a.getAuthority()) || "SUPER_ADMIN".equalsIgnoreCase(a.getAuthority()));
     }
 
     public boolean isSuperAdmin(User user) {

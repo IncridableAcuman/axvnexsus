@@ -2,10 +2,12 @@ package uz.axm.nexus.shared.presentation;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.TypeMismatchException;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.ErrorResponse;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.FieldError;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import uz.axm.nexus.scheduling.application.ScheduleConflictException;
 import uz.axm.nexus.scheduling.application.ScheduleConflictResponse;
 import uz.axm.nexus.shared.application.ApiResponse;
+import uz.axm.nexus.shared.application.BusinessConflictException;
 import uz.axm.nexus.shared.application.BusinessException;
 import uz.axm.nexus.shared.application.RateLimitException;
 import uz.axm.nexus.shared.application.ResourceNotFoundException;
@@ -85,6 +88,13 @@ public class GlobalExceptionHandler {
                         .build());
     }
 
+    @ExceptionHandler(BusinessConflictException.class)
+    public ResponseEntity<ApiResponse<Void>> handleBusinessConflict(BusinessConflictException ex) {
+        log.warn("Holat ziddiyati: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(ApiResponse.error("ERR_STATE_CONFLICT", ex.getMessage()));
+    }
+
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException ex) {
         log.warn("Biznes xatolik: {}", ex.getMessage());
@@ -125,8 +135,36 @@ public class GlobalExceptionHandler {
         );
     }
 
+    /**
+     * Ilova ichida SecurityException faqat xavfli kiritishni rad etish uchun ishlatiladi
+     * (prompt-injection, taqiqlangan fayl kengaytmasi, path traversal) — bu mijoz xatosi (400), 500 emas.
+     */
+    @ExceptionHandler(SecurityException.class)
+    public ResponseEntity<ApiResponse<Void>> handleSecurityViolation(SecurityException ex) {
+        log.warn("Xavfli so'rov rad etildi: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("ERR_SECURITY_VIOLATION", ex.getMessage()));
+    }
+
+    @ExceptionHandler(TypeMismatchException.class)
+    public ResponseEntity<ApiResponse<Void>> handleTypeMismatch(TypeMismatchException ex) {
+        String name = ex.getPropertyName() != null ? ex.getPropertyName() : "parametr";
+        log.warn("Parametr turi mos emas: {} = {}", name, ex.getValue());
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(ApiResponse.error("ERR_INVALID_ARGUMENT", "'" + name + "' parametri qiymati noto'g'ri formatda"));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiResponse<Void>> handleGeneric(Exception ex) {
+        // Spring MVC ning standart istisnolari (yetishmayotgan parametr, 405, 415, 404 marshrut, yuklash hajmi va h.k.)
+        // o'z HTTP statusiga ega — ularni 500 ga aylantirmaymiz.
+        if (ex instanceof ErrorResponse errorResponse && !errorResponse.getStatusCode().is5xxServerError()) {
+            log.warn("So'rov xatosi ({}): {}", errorResponse.getStatusCode().value(), ex.getMessage());
+            String detail = errorResponse.getBody().getDetail();
+            return ResponseEntity.status(errorResponse.getStatusCode())
+                    .headers(errorResponse.getHeaders())
+                    .body(ApiResponse.error("ERR_BAD_REQUEST", detail != null ? detail : ex.getMessage()));
+        }
         log.error("Kutilmagan server xatosi yuz berdi: ", ex);
         String msg = getLocalizedMessage("error.internal_server_error", "Serverda ichki xatolik yuz berdi. Iltimos, keyinroq qayta urinib ko'ring.");
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)

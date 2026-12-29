@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Sparkles,
   Send,
@@ -69,16 +69,31 @@ export const AiAssistantInterface: React.FC<AiAssistantInterfaceProps> = ({
 
   // Fetch suggested prompts on role/language change
   useEffect(() => {
+    // Ignore responses for a role/language the user has already switched away from.
+    let cancelled = false;
     const fetchPrompts = async () => {
       try {
         const res = await aiAssistantApi.getPrompts(role, language);
-        setSuggestedPrompts(res.data);
+        if (cancelled) return;
+        setSuggestedPrompts(Array.isArray(res?.data) ? res.data : []);
       } catch (e) {
+        if (cancelled) return;
         console.error('Failed to load suggested prompts', e);
       }
     };
     fetchPrompts();
+    return () => {
+      cancelled = true;
+    };
   }, [role, language]);
+
+  // Synchronous in-flight guard: `loading` state isn't updated until the next render, so two
+  // quick clicks (or clicking a suggested prompt mid-generation) would otherwise fire twice.
+  const inFlightRef = useRef(false);
+  const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+  }, []);
 
   // Submit AI prompt
   const handleGenerate = async (overridePrompt?: string) => {
@@ -87,6 +102,8 @@ export const AiAssistantInterface: React.FC<AiAssistantInterfaceProps> = ({
       toast.error('Iltimos, so‘rov yoki mavzuni kiriting');
       return;
     }
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
 
     try {
       setLoading(true);
@@ -103,7 +120,7 @@ export const AiAssistantInterface: React.FC<AiAssistantInterfaceProps> = ({
 
       const res = await aiAssistantApi.generate(req);
       setResponse(res.data);
-      setEditableContent(res.data.content);
+      setEditableContent(res.data?.content ?? '');
 
       // Add to session history
       setHistory((prev) => [
@@ -121,17 +138,26 @@ export const AiAssistantInterface: React.FC<AiAssistantInterfaceProps> = ({
         'AI xizmati vaqtinchalik band yoki xatolik yuz berdi.';
       toast.error(msg);
     } finally {
+      inFlightRef.current = false;
       setLoading(false);
     }
   };
 
   // Copy content
-  const handleCopy = () => {
+  const handleCopy = async () => {
     const textToCopy = isEditing ? editableContent : response?.content || '';
-    navigator.clipboard.writeText(textToCopy);
+    try {
+      // navigator.clipboard is undefined on insecure (http) origins and writeText can reject.
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard API unavailable');
+      await navigator.clipboard.writeText(textToCopy);
+    } catch {
+      toast.error('Matnni nusxalab bo‘lmadi');
+      return;
+    }
     setIsCopied(true);
     toast.success('Matn nusxalandi!');
-    setTimeout(() => setIsCopied(false), 2000);
+    if (copyTimerRef.current) clearTimeout(copyTimerRef.current);
+    copyTimerRef.current = setTimeout(() => setIsCopied(false), 2000);
   };
 
   // Save as Lesson Draft (Module 08)
@@ -412,11 +438,12 @@ export const AiAssistantInterface: React.FC<AiAssistantInterfaceProps> = ({
                 <button
                   key={idx}
                   type="button"
+                  disabled={loading}
                   onClick={() => {
                     setUserPrompt(p.prompt);
                     handleGenerate(p.prompt);
                   }}
-                  className="w-full text-left p-3 rounded-xl bg-muted/30 hover:bg-muted/70 text-xs transition-all cursor-pointer border-0 group"
+                  className="w-full text-left p-3 rounded-xl bg-muted/30 hover:bg-muted/70 text-xs transition-all cursor-pointer border-0 group disabled:opacity-60 disabled:cursor-not-allowed"
                 >
                   <div className="font-semibold text-foreground group-hover:text-primary transition-colors">
                     {p.label}
@@ -437,19 +464,20 @@ export const AiAssistantInterface: React.FC<AiAssistantInterfaceProps> = ({
               </span>
               <div className="space-y-1.5 text-xs">
                 {history.map((h, i) => (
-                  <div
+                  <button
+                    type="button"
                     key={i}
                     onClick={() => {
                       setUserPrompt(h.prompt);
                       setIntent(h.intent);
                     }}
-                    className="p-2.5 rounded-xl bg-muted/30 hover:bg-muted/70 cursor-pointer flex items-center justify-between text-xs transition-colors border-0"
+                    className="w-full text-left gap-2 p-2.5 rounded-xl bg-muted/30 hover:bg-muted/70 cursor-pointer flex items-center justify-between text-xs transition-colors border-0"
                   >
-                    <span className="truncate max-w-[200px] text-foreground font-medium">
+                    <span className="truncate min-w-0 text-foreground font-medium">
                       {h.prompt}
                     </span>
                     <span className="text-[10px] text-muted-foreground shrink-0">{h.timestamp}</span>
-                  </div>
+                  </button>
                 ))}
               </div>
             </Card>
@@ -472,6 +500,7 @@ export const AiAssistantInterface: React.FC<AiAssistantInterfaceProps> = ({
 
             <Textarea
               aria-label="AI so‘rov matni"
+              maxLength={4000}
               value={userPrompt}
               onChange={(e) => setUserPrompt(e.target.value)}
               placeholder={
@@ -579,6 +608,7 @@ export const AiAssistantInterface: React.FC<AiAssistantInterfaceProps> = ({
                     size="sm"
                     className="h-8 text-xs gap-1.5 rounded-lg text-muted-foreground hover:text-foreground"
                     onClick={() => handleGenerate()}
+                    disabled={loading || !userPrompt.trim()}
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
                     <span>Qayta yaratish</span>
@@ -597,6 +627,7 @@ export const AiAssistantInterface: React.FC<AiAssistantInterfaceProps> = ({
                 {isEditing ? (
                   <div className="space-y-3">
                     <Textarea
+                      aria-label="AI javobini tahrirlash"
                       value={editableContent}
                       onChange={(e) => setEditableContent(e.target.value)}
                       rows={14}
@@ -608,7 +639,8 @@ export const AiAssistantInterface: React.FC<AiAssistantInterfaceProps> = ({
                         size="sm"
                         className="text-xs rounded-lg"
                         onClick={() => {
-                          if (response) response.content = editableContent;
+                          // Update immutably — mutating the state object skips React's change detection.
+                          setResponse((prev) => (prev ? { ...prev, content: editableContent } : prev));
                           setIsEditing(false);
                           toast.success('Tahrirlangan matn saqlandi');
                         }}
@@ -627,7 +659,7 @@ export const AiAssistantInterface: React.FC<AiAssistantInterfaceProps> = ({
               {/* Bottom Conversion Actions */}
               <div className="p-4 bg-muted/40 flex flex-wrap items-center justify-between gap-3 border-0">
                 <div className="text-[11px] text-muted-foreground">
-                  Sarflangan tokenlar: {response.tokensUsed || 450} ta | Rasmiy hujjatga aylantirish:
+                  Sarflangan tokenlar: {response.tokensUsed ?? '—'} ta | Rasmiy hujjatga aylantirish:
                 </div>
 
                 <div className="flex items-center gap-2">

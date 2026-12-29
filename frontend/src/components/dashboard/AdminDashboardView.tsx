@@ -158,9 +158,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     [adminData, schedules.length, students.length, mentors.length, groups.length, t]
   )
 
+  const weeklyAttendance = adminData?.weeklyAttendance
+  const roomOccupancy = adminData?.roomOccupancy
+
   const attendanceDays = useMemo(() => {
-    if (adminData?.weeklyAttendance && adminData.weeklyAttendance.length > 0) {
-      return adminData.weeklyAttendance.map((item) => ({
+    if (weeklyAttendance && weeklyAttendance.length > 0) {
+      return weeklyAttendance.map((item) => ({
         day: item.day,
         rate: item.rate ?? 0,
       }))
@@ -173,11 +176,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       { day: t('schedule.days.friday'), rate: 0 },
       { day: t('schedule.days.saturday'), rate: 0 },
     ]
-  }, [adminData?.weeklyAttendance, t])
+  }, [weeklyAttendance, t])
 
   const itLabs = useMemo(() => {
-    if (adminData?.roomOccupancy && adminData.roomOccupancy.length > 0) {
-      return adminData.roomOccupancy.map((room) => ({
+    if (roomOccupancy && roomOccupancy.length > 0) {
+      return roomOccupancy.map((room) => ({
         name: room.name,
         used: room.used,
         total: room.total,
@@ -194,7 +197,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
         indicator: 'bg-blue-500',
       },
     ]
-  }, [adminData?.roomOccupancy])
+  }, [roomOccupancy])
 
   const totalSeatsInfo = useMemo(() => {
     const totalUsed = itLabs.reduce((sum, lab) => sum + lab.used, 0)

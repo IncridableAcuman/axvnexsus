@@ -24,6 +24,22 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import type { MentorProfileDto, PublicMentorProfileDto } from '@/types';
 
+/**
+ * Mentor-supplied links are free text. Make bare domains absolute (otherwise they resolve relative
+ * to the app) and drop anything that is not http(s), e.g. `javascript:` URLs.
+ */
+export const toSafeExternalUrl = (raw?: string | null): string | undefined => {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  const candidate = /^[a-z][a-z0-9+.-]*:/i.test(value) ? value : `https://${value.replace(/^\/+/, '')}`;
+  try {
+    const url = new URL(candidate);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+};
+
 interface MentorProfileModalProps {
   profile: MentorProfileDto | PublicMentorProfileDto | null;
   isOpen: boolean;
@@ -53,6 +69,12 @@ export const MentorProfileModal: React.FC<MentorProfileModalProps> = ({
   const rejectionReason = 'rejectionReason' in profile ? profile.rejectionReason : null;
   const isContactPublic =
     'isContactPublic' in profile ? Boolean(profile.isContactPublic) : Boolean(phone || email);
+  const githubUrl = toSafeExternalUrl(profile.githubUrl);
+  const linkedinUrl = toSafeExternalUrl(profile.linkedinUrl);
+  const portfolioUrl = toSafeExternalUrl(profile.portfolioUrl);
+  const contactLine = [phone && `Tel: ${phone}`, email && `Email: ${email}`]
+    .filter(Boolean)
+    .join(' | ');
 
   const getStatusBadge = (st?: string) => {
     switch (st) {
@@ -90,7 +112,7 @@ export const MentorProfileModal: React.FC<MentorProfileModalProps> = ({
                   />
                 )}
                 <AvatarFallback className="rounded-2xl bg-gradient-to-tr from-indigo-600 to-blue-600 text-white font-bold text-2xl">
-                  {profile.displayName?.charAt(0) || 'M'}
+                  {profile.displayName?.trim().charAt(0).toUpperCase() || 'M'}
                 </AvatarFallback>
               </Avatar>
               <div className="absolute -bottom-1 -right-1 p-1 bg-background rounded-full shadow-xs">
@@ -112,9 +134,9 @@ export const MentorProfileModal: React.FC<MentorProfileModalProps> = ({
 
               {/* Social & Portfolio links */}
               <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-3">
-                {profile.githubUrl && (
+                {githubUrl && (
                   <a
-                    href={profile.githubUrl}
+                    href={githubUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-background/80 hover:bg-background text-foreground text-xs font-medium transition-colors shadow-2xs"
@@ -124,9 +146,9 @@ export const MentorProfileModal: React.FC<MentorProfileModalProps> = ({
                     <span>GitHub</span>
                   </a>
                 )}
-                {profile.linkedinUrl && (
+                {linkedinUrl && (
                   <a
-                    href={profile.linkedinUrl}
+                    href={linkedinUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-background/80 hover:bg-background text-foreground text-xs font-medium transition-colors shadow-2xs"
@@ -136,9 +158,9 @@ export const MentorProfileModal: React.FC<MentorProfileModalProps> = ({
                     <span>LinkedIn</span>
                   </a>
                 )}
-                {profile.portfolioUrl && (
+                {portfolioUrl && (
                   <a
-                    href={profile.portfolioUrl}
+                    href={portfolioUrl}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-background/80 hover:bg-background text-foreground text-xs font-medium transition-colors shadow-2xs"
@@ -222,7 +244,7 @@ export const MentorProfileModal: React.FC<MentorProfileModalProps> = ({
                         <p className="text-primary font-medium text-xs mt-0.5">{exp.companyName}</p>
                       </div>
                       <span className="text-[11px] text-muted-foreground font-medium shrink-0">
-                        {exp.startDate} — {exp.isCurrent ? 'Hozirgi vaqtgacha' : exp.endDate || 'Noma\'lum'}
+                        {exp.startDate || 'Noma\'lum'} — {exp.isCurrent ? 'Hozirgi vaqtgacha' : exp.endDate || 'Noma\'lum'}
                       </span>
                     </div>
                     {exp.description && (
@@ -287,10 +309,8 @@ export const MentorProfileModal: React.FC<MentorProfileModalProps> = ({
                     : "Aloqa ma'lumotlari himoyalangan (Xususiy)"}
                 </div>
                 <div className="text-[11px] text-muted-foreground mt-0.5">
-                  {phone || email ? (
-                    <span>
-                      {phone && `Tel: ${phone}`} {email && `| Email: ${email}`}
-                    </span>
+                  {contactLine ? (
+                    <span>{contactLine}</span>
                   ) : (
                     <span>Maxfiylik siyosatiga ko'ra raqam va email yashirilgan</span>
                   )}

@@ -79,6 +79,7 @@ export const LanguageSwitcher: React.FC<{ compact?: boolean; className?: string 
                 key={lang.code}
                 type="button"
                 role="menuitem"
+                aria-current={isSelected ? 'true' : undefined}
                 onClick={() => handleSelect(lang.code)}
                 className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer text-left focus-visible:outline-none focus-visible:bg-[var(--bg-subtle)] ${
                   isSelected

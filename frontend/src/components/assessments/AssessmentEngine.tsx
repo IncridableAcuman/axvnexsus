@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
   CheckSquare,
   Clock,
@@ -194,6 +194,7 @@ export const AssessmentEngine: React.FC<AssessmentEngineProps> = ({
   const [newAssignmentMaxPoints, setNewAssignmentMaxPoints] = useState(100);
   const [newAssignmentDeadline, setNewAssignmentDeadline] = useState('');
   const [creatingAssignment, setCreatingAssignment] = useState(false);
+  const [creatingQuiz, setCreatingQuiz] = useState(false);
 
   const loadAssessments = async () => {
     try {
@@ -232,21 +233,20 @@ export const AssessmentEngine: React.FC<AssessmentEngineProps> = ({
     loadAssignments();
   }, []);
 
-  // Timer countdown in active test mode
+  // Timer countdown in active test mode. The updater stays pure (React may call it twice in
+  // StrictMode, which previously submitted the test twice); auto-submit happens in the effect below.
+  // It also no longer restarts on every answer, which used to postpone the next tick.
   useEffect(() => {
     if (!isTestTaking) return;
     const interval = setInterval(() => {
-      setSecondsRemaining((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          handleSubmitTest();
-          return 0;
-        }
-        return prev - 1;
-      });
+      setSecondsRemaining((prev) => Math.max(0, prev - 1));
     }, 1000);
     return () => clearInterval(interval);
-  }, [isTestTaking, studentAnswers]);
+  }, [isTestTaking]);
+
+  // Synchronous guard so the manual "finish" buttons and the timer can't submit the same test twice.
+  const submittingTestRef = useRef(false);
+  const [submittingTest, setSubmittingTest] = useState(false);
 
   const handleStartTest = async (assessment: AssessmentDto) => {
     try {
@@ -311,6 +311,26 @@ export const AssessmentEngine: React.FC<AssessmentEngineProps> = ({
   };
 
   const handleSubmitTest = async () => {
+    if (submittingTestRef.current) return;
+    submittingTestRef.current = true;
+    setSubmittingTest(true);
+    try {
+      await submitTestInternal();
+    } finally {
+      submittingTestRef.current = false;
+      setSubmittingTest(false);
+    }
+  };
+
+  // Auto-submit when the countdown reaches zero.
+  useEffect(() => {
+    if (isTestTaking && secondsRemaining <= 0) {
+      handleSubmitTest();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isTestTaking, secondsRemaining]);
+
+  const submitTestInternal = async () => {
     let earned = 0;
     let correctCount = 0;
     const max = testQuestions.reduce((acc, q) => acc + (q.points || 10), 0);
@@ -425,11 +445,13 @@ export const AssessmentEngine: React.FC<AssessmentEngineProps> = ({
   };
 
   const handleCreateQuizSubmit = async () => {
+    if (creatingQuiz) return;
     if (!newQuizTitle.trim()) {
       toast.error('Xatolik', 'Test nomi kiritilishi shart!');
       return;
     }
 
+    setCreatingQuiz(true);
     try {
       await assessmentApi.create({
         assessment: {
@@ -449,6 +471,8 @@ export const AssessmentEngine: React.FC<AssessmentEngineProps> = ({
       loadAssessments();
     } catch {
       toast.error('Xatolik', 'Testni yaratib bo‘lmadi');
+    } finally {
+      setCreatingQuiz(false);
     }
   };
 
@@ -485,7 +509,11 @@ export const AssessmentEngine: React.FC<AssessmentEngineProps> = ({
 
   const handleHomeworkSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedAssignmentForSubmit) return;
+    if (!selectedAssignmentForSubmit || submittingHomework) return;
+    if (!homeworkText.trim() && !homeworkUrl.trim()) {
+      toast.error('Javob kiritilmadi', 'Javob matni yoki havolani kiriting');
+      return;
+    }
 
     try {
       setSubmittingHomework(true);
@@ -515,8 +543,8 @@ export const AssessmentEngine: React.FC<AssessmentEngineProps> = ({
   const filteredAssessments = useMemo(() => {
     return assessments.filter((item) => {
       const matchesSearch =
-        item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.subject.toLowerCase().includes(searchQuery.toLowerCase());
+        (item.title ?? '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (item.subject ?? '').toLowerCase().includes(searchQuery.toLowerCase());
       const matchesGrade = selectedGrade === 'ALL' || item.gradeLevel === selectedGrade;
       return matchesSearch && matchesGrade;
     });
@@ -525,8 +553,8 @@ export const AssessmentEngine: React.FC<AssessmentEngineProps> = ({
   const filteredAssignments = useMemo(() => {
     return assignments.filter((item) => {
       const matchesSearch =
-        item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        item.subject.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (item.title ?? '').toLowerCase().includes(searchQuery.toLowerCase()) ||
+        (item.subject ?? '').toLowerCase().includes(searchQuery.toLowerCase()) ||
         (item.description && item.description.toLowerCase().includes(searchQuery.toLowerCase())) ||
         ((item as { instructions?: string }).instructions &&
           (item as { instructions?: string }).instructions!.toLowerCase().includes(searchQuery.toLowerCase()));
@@ -1193,7 +1221,7 @@ export const AssessmentEngine: React.FC<AssessmentEngineProps> = ({
                         <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 flex items-center gap-1.5 bg-amber-500/10 px-2.5 py-1 rounded-full border-0">
                           <Clock className="w-3 h-3" />
                           <span>
-                            {item.deadline
+                            {item.deadline && !Number.isNaN(new Date(item.deadline).getTime())
                               ? new Date(item.deadline).toLocaleDateString()
                               : 'Muddati belgilanmagan'}
                           </span>
@@ -1283,6 +1311,7 @@ export const AssessmentEngine: React.FC<AssessmentEngineProps> = ({
                 variant="default"
                 size="sm"
                 onClick={handleSubmitTest}
+                disabled={submittingTest}
                 className="cursor-pointer font-bold shadow-sm rounded-xl border-0 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white"
               >
                 <span>Testni Yakunlash</span>
@@ -1418,6 +1447,7 @@ export const AssessmentEngine: React.FC<AssessmentEngineProps> = ({
                       variant="default"
                       size="sm"
                       onClick={handleSubmitTest}
+                      disabled={submittingTest}
                       className="cursor-pointer font-bold shadow-sm rounded-xl border-0 bg-gradient-to-r from-purple-600 to-indigo-600 text-white"
                     >
                       <span>Natijani topshirish</span>
@@ -1867,6 +1897,7 @@ export const AssessmentEngine: React.FC<AssessmentEngineProps> = ({
                   size="sm"
                   type="button"
                   onClick={handleCreateQuizSubmit}
+                  disabled={creatingQuiz}
                   className="cursor-pointer font-semibold rounded-xl border-0 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-sm"
                 >
                   Chop etish (Publish)

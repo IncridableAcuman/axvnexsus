@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Search,
   X,
@@ -315,15 +315,18 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
     });
   }, [user]);
 
-  const isItemAllowed = (item: SearchItem) => {
-    if (!item.allowedRoles || item.allowedRoles.length === 0) return true;
-    if (userNormRoles.length === 0) return false;
-    return item.allowedRoles.some((role) => {
-      const clean = role.trim().toUpperCase();
-      const target = clean.startsWith('ROLE_') ? clean.substring(5) : clean;
-      return userNormRoles.includes(target);
-    });
-  };
+  const isItemAllowed = useCallback(
+    (item: SearchItem) => {
+      if (!item.allowedRoles || item.allowedRoles.length === 0) return true;
+      if (userNormRoles.length === 0) return false;
+      return item.allowedRoles.some((role) => {
+        const clean = role.trim().toUpperCase();
+        const target = clean.startsWith('ROLE_') ? clean.substring(5) : clean;
+        return userNormRoles.includes(target);
+      });
+    },
+    [userNormRoles]
+  );
 
   // Filter items based on query, category, and role access
   const filteredItems = useMemo(() => {
@@ -339,7 +342,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
         (item.badge && item.badge.toLowerCase().includes(q))
       );
     });
-  }, [searchItems, query, selectedCategory, userNormRoles]);
+  }, [searchItems, query, selectedCategory, isItemAllowed]);
 
   // Dynamic category counts matching current query and role access
   const categoryCounts = useMemo(() => {
@@ -361,7 +364,7 @@ export const GlobalSearchModal: React.FC<GlobalSearchModalProps> = ({
       }
     });
     return counts;
-  }, [searchItems, query, userNormRoles]);
+  }, [searchItems, query, isItemAllowed]);
 
   // Keyboard navigation inside list
   const handleKeyDown = (e: React.KeyboardEvent) => {

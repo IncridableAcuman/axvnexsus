@@ -51,12 +51,18 @@ export const RescheduleLessonModal: React.FC<RescheduleLessonModalProps> = ({
       setNewEndTime(endHour);
       setNewRoomNumber(session.roomNumber || session.room || '');
     }
+    setError(null);
   }, [session, isOpen]);
 
   if (!session) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loading) return;
+    if (!newDate || !newStartTime || !newEndTime) {
+      setError("Yangi sana va vaqtni to'liq kiriting");
+      return;
+    }
     const startIso = `${newDate}T${newStartTime}:00`;
     const endIso = `${newDate}T${newEndTime}:00`;
 
@@ -87,7 +93,7 @@ export const RescheduleLessonModal: React.FC<RescheduleLessonModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-md p-0 overflow-hidden bg-card text-card-foreground border-0 rounded-3xl shadow-2xl">
+      <DialogContent className="max-w-md max-h-[92vh] overflow-y-auto p-0 bg-card text-card-foreground border-0 rounded-3xl shadow-2xl">
         <DialogHeader className="p-6 pb-4 border-b border-border/15 bg-muted/20">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-amber-500/10 text-amber-500 flex items-center justify-center">
@@ -106,7 +112,7 @@ export const RescheduleLessonModal: React.FC<RescheduleLessonModalProps> = ({
 
         <form onSubmit={handleSubmit} className="p-6 space-y-4">
           {error && (
-            <div className="p-3 text-xs rounded-xl bg-destructive/10 text-destructive flex items-center gap-2">
+            <div role="alert" className="p-3 text-xs rounded-xl bg-destructive/10 text-destructive flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{error}</span>
             </div>
@@ -122,12 +128,13 @@ export const RescheduleLessonModal: React.FC<RescheduleLessonModalProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
+            <Label htmlFor="reschedule-date" className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
               <Calendar className="w-3.5 h-3.5 text-muted-foreground" />
               Yangi sana *
             </Label>
             <Input
               type="date"
+              id="reschedule-date"
               value={newDate}
               onChange={(e) => setNewDate(e.target.value)}
               className="h-9 text-xs bg-muted/30 border-0 rounded-xl focus-visible:ring-1"
@@ -137,12 +144,13 @@ export const RescheduleLessonModal: React.FC<RescheduleLessonModalProps> = ({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
+              <Label htmlFor="reschedule-start-time" className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
                 <Clock className="w-3.5 h-3.5 text-muted-foreground" />
                 Boshlanish vaqti *
               </Label>
               <Input
                 type="time"
+                id="reschedule-start-time"
                 value={newStartTime}
                 onChange={(e) => setNewStartTime(e.target.value)}
                 className="h-9 text-xs bg-muted/30 border-0 rounded-xl focus-visible:ring-1"
@@ -150,12 +158,13 @@ export const RescheduleLessonModal: React.FC<RescheduleLessonModalProps> = ({
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
+              <Label htmlFor="reschedule-end-time" className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
                 <Clock className="w-3.5 h-3.5 text-muted-foreground" />
                 Tugash vaqti *
               </Label>
               <Input
                 type="time"
+                id="reschedule-end-time"
                 value={newEndTime}
                 onChange={(e) => setNewEndTime(e.target.value)}
                 className="h-9 text-xs bg-muted/30 border-0 rounded-xl focus-visible:ring-1"
@@ -165,11 +174,12 @@ export const RescheduleLessonModal: React.FC<RescheduleLessonModalProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <Label className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
+            <Label htmlFor="reschedule-room" className="text-xs font-semibold flex items-center gap-1.5 text-foreground">
               <MapPin className="w-3.5 h-3.5 text-muted-foreground" />
               Yangi o‘quv xonasi
             </Label>
             <Input
+              id="reschedule-room"
               value={newRoomNumber}
               onChange={(e) => setNewRoomNumber(e.target.value)}
               placeholder="Masalan: Xona 202"

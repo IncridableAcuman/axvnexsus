@@ -6,8 +6,13 @@ const LOCALE_MAP: Record<SupportedLocale, string> = {
   en: 'en-US',
 };
 
+type DateInput = string | Date | number | null | undefined;
+
+const toDate = (dateInput: Exclude<DateInput, null | undefined>): Date =>
+  dateInput instanceof Date ? dateInput : new Date(dateInput);
+
 export const formatLocalizedDate = (
-  dateInput: string | Date | number,
+  dateInput: DateInput,
   locale: SupportedLocale = 'uz',
   options: Intl.DateTimeFormatOptions = {
     year: 'numeric',
@@ -15,8 +20,9 @@ export const formatLocalizedDate = (
     day: 'numeric',
   }
 ): string => {
+  if (dateInput === null || dateInput === undefined || dateInput === '') return '';
   try {
-    const d = typeof dateInput === 'string' || typeof dateInput === 'number' ? new Date(dateInput) : dateInput;
+    const d = toDate(dateInput);
     if (isNaN(d.getTime())) return String(dateInput);
     return new Intl.DateTimeFormat(LOCALE_MAP[locale] || 'uz-UZ', options).format(d);
   } catch {
@@ -25,10 +31,11 @@ export const formatLocalizedDate = (
 };
 
 export const formatLocalizedNumber = (
-  value: number,
+  value: number | null | undefined,
   locale: SupportedLocale = 'uz',
   options?: Intl.NumberFormatOptions
 ): string => {
+  if (value === null || value === undefined || Number.isNaN(value)) return '';
   try {
     return new Intl.NumberFormat(LOCALE_MAP[locale] || 'uz-UZ', options).format(value);
   } catch {
@@ -37,13 +44,20 @@ export const formatLocalizedNumber = (
 };
 
 export const formatRelativeTime = (
-  dateInput: string | Date,
+  dateInput: string | Date | null | undefined,
   locale: SupportedLocale = 'uz'
 ): string => {
+  if (dateInput === null || dateInput === undefined || dateInput === '') return '';
   try {
-    const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+    const d = toDate(dateInput);
+    if (isNaN(d.getTime())) return String(dateInput);
     const now = new Date();
     const diffSec = Math.floor((now.getTime() - d.getTime()) / 1000);
+
+    // Future timestamps (beyond small clock skew) are shown as an absolute date
+    if (diffSec < -60) {
+      return formatLocalizedDate(d, locale);
+    }
 
     if (diffSec < 60) {
       if (locale === 'ru') return 'только что';

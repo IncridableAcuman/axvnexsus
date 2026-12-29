@@ -31,7 +31,17 @@ export const AiBroadcastModal: React.FC<AiBroadcastModalProps> = ({
   const [generatedMessage, setGeneratedMessage] = useState('');
   const [providerUsed, setProviderUsed] = useState('');
 
+  const resetForm = () => {
+    setTopic('');
+    setTargetRole('ALL');
+    setSendEmail(false);
+    setGeneratedTitle('');
+    setGeneratedMessage('');
+    setProviderUsed('');
+  };
+
   const handleGenerate = async () => {
+    if (generating || sending) return;
     if (!topic.trim()) {
       toast.warning('Diqqat', 'Iltimos, e’lon mavzusini yozing');
       return;
@@ -59,6 +69,7 @@ export const AiBroadcastModal: React.FC<AiBroadcastModalProps> = ({
   };
 
   const handleBroadcast = async () => {
+    if (sending || generating) return;
     const finalTitle = generatedTitle.trim() || topic.trim();
     const finalMessage = generatedMessage.trim() || topic.trim();
 
@@ -83,10 +94,7 @@ export const AiBroadcastModal: React.FC<AiBroadcastModalProps> = ({
         `${count} ta foydalanuvchiga muvaffaqiyatli yetkazildi`
       );
 
-      // Reset
-      setTopic('');
-      setGeneratedTitle('');
-      setGeneratedMessage('');
+      resetForm();
       onSuccess?.();
       onClose();
     } catch {
@@ -121,7 +129,7 @@ export const AiBroadcastModal: React.FC<AiBroadcastModalProps> = ({
         variant="primary"
         size="sm"
         onClick={handleBroadcast}
-        disabled={generating || (!generatedTitle && !topic)}
+        disabled={generating || (!generatedTitle.trim() && !topic.trim())}
         isLoading={sending}
         leftIcon={<Send className="w-4 h-4" />}
       >
@@ -142,7 +150,10 @@ export const AiBroadcastModal: React.FC<AiBroadcastModalProps> = ({
       <div className="space-y-4">
         {/* Step 1: Topic Prompt */}
         <div className="space-y-1.5">
-          <label className="text-xs font-bold text-[var(--text-secondary)] flex items-center justify-between">
+          <label
+            htmlFor="ai-broadcast-topic"
+            className="text-xs font-bold text-[var(--text-secondary)] flex items-center justify-between"
+          >
             <span>E’lon mavzusi yoki qisqa g‘oyasi *</span>
             <span className="text-[11px] font-normal text-[var(--text-muted)]">
               Masalan: Yakuniy imtihonlar jadvali
@@ -150,6 +161,7 @@ export const AiBroadcastModal: React.FC<AiBroadcastModalProps> = ({
           </label>
           <div className="relative">
             <textarea
+              id="ai-broadcast-topic"
               rows={3}
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
@@ -162,13 +174,17 @@ export const AiBroadcastModal: React.FC<AiBroadcastModalProps> = ({
         {/* Audience and Email Options */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1">
-            <label className="text-xs font-semibold text-[var(--text-secondary)] flex items-center gap-1.5">
+            <label
+              htmlFor="ai-broadcast-target"
+              className="text-xs font-semibold text-[var(--text-secondary)] flex items-center gap-1.5"
+            >
               <Users className="w-3.5 h-3.5 text-[var(--brand-primary)]" />
               <span>Kimlarga yuborilsin?</span>
             </label>
             <select
+              id="ai-broadcast-target"
               value={targetRole}
-              onChange={(e) => setTargetRole(e.target.value as any)}
+              onChange={(e) => setTargetRole(e.target.value as typeof targetRole)}
               className="w-full text-xs rounded-xl border border-[var(--border-default)] bg-[var(--bg-subtle)] px-3 py-2 text-[var(--text-primary)] cursor-pointer"
             >
               <option value="ALL">Barchaga (O‘quvchilar & Mentorlar)</option>
@@ -226,8 +242,11 @@ export const AiBroadcastModal: React.FC<AiBroadcastModalProps> = ({
 
             <div className="space-y-2">
               <div>
-                <label className="text-[11px] font-semibold text-[var(--text-muted)]">Sarlavha</label>
+                <label htmlFor="ai-broadcast-title" className="text-[11px] font-semibold text-[var(--text-muted)]">
+                  Sarlavha
+                </label>
                 <input
+                  id="ai-broadcast-title"
                   type="text"
                   value={generatedTitle}
                   onChange={(e) => setGeneratedTitle(e.target.value)}
@@ -236,8 +255,11 @@ export const AiBroadcastModal: React.FC<AiBroadcastModalProps> = ({
               </div>
 
               <div>
-                <label className="text-[11px] font-semibold text-[var(--text-muted)]">Xabar matni</label>
+                <label htmlFor="ai-broadcast-message" className="text-[11px] font-semibold text-[var(--text-muted)]">
+                  Xabar matni
+                </label>
                 <textarea
+                  id="ai-broadcast-message"
                   rows={4}
                   value={generatedMessage}
                   onChange={(e) => setGeneratedMessage(e.target.value)}

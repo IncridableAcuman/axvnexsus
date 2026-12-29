@@ -16,9 +16,9 @@ interface I18nContextType {
   locale: SupportedLocale;
   setLocale: (newLocale: SupportedLocale) => Promise<void>;
   t: (keyPath: string, paramsOrDefault?: Record<string, string | number> | string, params?: Record<string, string | number>) => string;
-  formatDate: (date: string | Date | number, options?: Intl.DateTimeFormatOptions) => string;
-  formatNumber: (value: number, options?: Intl.NumberFormatOptions) => string;
-  formatRelative: (date: string | Date) => string;
+  formatDate: (date: string | Date | number | null | undefined, options?: Intl.DateTimeFormatOptions) => string;
+  formatNumber: (value: number | null | undefined, options?: Intl.NumberFormatOptions) => string;
+  formatRelative: (date: string | Date | null | undefined) => string;
 }
 
 const I18nContext = createContext<I18nContextType | null>(null);
@@ -78,6 +78,17 @@ const resolveInitialLocale = (): SupportedLocale => {
   return 'uz';
 };
 
+// Replace both {{paramName}} and {paramName}. Double braces must be replaced first,
+// otherwise `{name}` would match inside `{{name}}` and leave stray braces behind.
+const interpolate = (template: string, params?: Record<string, string | number>): string => {
+  if (!params) return template;
+  return Object.entries(params).reduce((str, [paramKey, paramVal]) => {
+    return str
+      .replaceAll(`{{${paramKey}}}`, String(paramVal))
+      .replaceAll(`{${paramKey}}`, String(paramVal));
+  }, template);
+};
+
 export const resolveTranslation = (
   dict: any,
   locale: SupportedLocale,
@@ -111,7 +122,7 @@ export const resolveTranslation = (
         if ((import.meta as any).env?.DEV) {
           console.warn(`[i18n] Missing translation key: "${keyPath}" for locale: "${locale}"`);
         }
-        return defaultFallback !== undefined ? defaultFallback : keyPath;
+        return defaultFallback !== undefined ? interpolate(defaultFallback, actualParams) : keyPath;
       }
       break;
     }
@@ -128,19 +139,10 @@ export const resolveTranslation = (
   }
 
   if (typeof current !== 'string') {
-    return defaultFallback !== undefined ? defaultFallback : keyPath;
+    return defaultFallback !== undefined ? interpolate(defaultFallback, actualParams) : keyPath;
   }
 
-  if (!actualParams) {
-    return current;
-  }
-
-  // Replace both {paramName} and {{paramName}}
-  return Object.entries(actualParams).reduce((str, [paramKey, paramVal]) => {
-    return str
-      .replaceAll(`{${paramKey}}`, String(paramVal))
-      .replaceAll(`{{${paramKey}}}`, String(paramVal));
-  }, current);
+  return interpolate(current, actualParams);
 };
 
 export const I18nProvider: React.FC<{ children: React.ReactNode; initialLocale?: SupportedLocale }> = ({
@@ -211,21 +213,21 @@ export const I18nProvider: React.FC<{ children: React.ReactNode; initialLocale?:
   );
 
   const formatDate = useCallback(
-    (date: string | Date | number, options?: Intl.DateTimeFormatOptions) => {
+    (date: string | Date | number | null | undefined, options?: Intl.DateTimeFormatOptions) => {
       return formatLocalizedDate(date, locale, options);
     },
     [locale]
   );
 
   const formatNumber = useCallback(
-    (value: number, options?: Intl.NumberFormatOptions) => {
+    (value: number | null | undefined, options?: Intl.NumberFormatOptions) => {
       return formatLocalizedNumber(value, locale, options);
     },
     [locale]
   );
 
   const formatRelative = useCallback(
-    (date: string | Date) => {
+    (date: string | Date | null | undefined) => {
       return formatRelativeTime(date, locale);
     },
     [locale]
@@ -254,9 +256,9 @@ export const useTranslation = (): I18nContextType => {
       locale: 'uz',
       setLocale: async () => {},
       t: (k: string, p?: Record<string, string | number> | string, params?: Record<string, string | number>) => resolveTranslation(DICTIONARIES.uz, 'uz', k, p, params),
-      formatDate: (d: string | Date | number, o?: Intl.DateTimeFormatOptions) => formatLocalizedDate(d, 'uz', o),
-      formatNumber: (n: number, o?: Intl.NumberFormatOptions) => formatLocalizedNumber(n, 'uz', o),
-      formatRelative: (d: string | Date) => formatRelativeTime(d, 'uz'),
+      formatDate: (d: string | Date | number | null | undefined, o?: Intl.DateTimeFormatOptions) => formatLocalizedDate(d, 'uz', o),
+      formatNumber: (n: number | null | undefined, o?: Intl.NumberFormatOptions) => formatLocalizedNumber(n, 'uz', o),
+      formatRelative: (d: string | Date | null | undefined) => formatRelativeTime(d, 'uz'),
     };
   }
   return context;
