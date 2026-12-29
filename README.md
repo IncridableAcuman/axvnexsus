@@ -160,13 +160,24 @@ cd frontend && npm run lint && npm run build
 
 ---
 
+## 📚 Hujjatlar (Documentation)
+
+Barcha loyiha hujjatlari [`docs/`](docs/) papkasida:
+- [`docs/architecture/`](docs/architecture/) — arxitektura, ma'lumotlar bazasi dizayni, xavfsizlik va avtorizatsiya matritsasi
+- [`docs/deployment/`](docs/deployment/) — production, real server va Render + Neon deployment qo'llanmalari
+- [`docs/modules/`](docs/modules/) — modullar bo'yicha audit, implementatsiya va yakuniy hisobotlar
+- [`docs/milestones/`](docs/milestones/) — milestone audit, implementatsiya va yakuniy hisobotlari
+- [`docs/project/`](docs/project/) — loyiha auditi, roadmap, mavjud va yetishmayotgan funksiyalar
+
+---
+
 ## 🚀 Ishlab Chiqarishga O‘rnatish (Production Deployment)
 
 Real Linux serverga (Ubuntu/Debian VPS) professional o'rnatish, SSL/TLS, zaxiralash, monitoring va xavfsizlik sozlamalari bo'yicha to'liq qo'llanma:
-- [Real Linux Server Deployment Qo‘llanmasi (DEPLOYMENT_REAL_SERVER.md)](file:///home/izzatbek/Desktop/axvhub/DEPLOYMENT_REAL_SERVER.md)
-- [Ishlab Chiqarishga Tayyorgarlik va Deployment Qo‘llanmasi (Module 17)](file:///home/izzatbek/Desktop/axvhub/docs/deployment/12-production-deployment-guide.md)
-- [Production Docker Compose Konfiguratsiyasi (docker-compose.prod.yml)](file:///home/izzatbek/Desktop/axvhub/docker-compose.prod.yml)
-- [Ishlab chiqarish uchun .env namunasi (.env.production.example)](file:///home/izzatbek/Desktop/axvhub/.env.production.example)
+- [Real Linux Server Deployment Qo‘llanmasi (DEPLOYMENT_REAL_SERVER.md)](docs/deployment/DEPLOYMENT_REAL_SERVER.md)
+- [Ishlab Chiqarishga Tayyorgarlik va Deployment Qo‘llanmasi (Module 17)](docs/deployment/12-production-deployment-guide.md)
+- [Production Docker Compose Konfiguratsiyasi (docker-compose.prod.yml)](docker-compose.prod.yml)
+- [Ishlab chiqarish uchun .env namunasi (.env.production.example)](.env.production.example)
 
 ---
 
